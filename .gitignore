@@ -1,0 +1,5 @@
+# IDEs
+.idea
+
+# cargo standard stuff
+/target
