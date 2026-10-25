@@ -4,6 +4,9 @@
  *
  * Released as part of cdmp
  */
+mod player;
+
+use crate::cdmp::player::Player;
 use std::io;
 use std::io::Write;
 
@@ -24,11 +27,15 @@ trait Module {
 /**
  * Root module for the CDMP
  */
-struct RootModule {}
+struct RootModule {
+    player: Player,
+}
 
 impl RootModule {
     fn new() -> Box<RootModule> {
-        Box::new(RootModule {})
+        Box::new(RootModule {
+            player: Player::new(),
+        })
     }
 }
 
@@ -38,11 +45,18 @@ impl Module for RootModule {
     }
 
     fn exec_command(&mut self, command: String) -> bool {
-        if command == "/help" {
-            self.print_help();
-            return true;
+        if command.starts_with("/play") {
+            if command == "/play" {
+                println!("You need to provide the filename to play");
+            } else {
+                // the user wants to play a certain file
+                let filename = command.splitn(2, ' ').nth(1).unwrap();
+                self.player.play_music_file(filename.to_string()).unwrap()
+            }
+            true
+        } else {
+            false
         }
-        false
     }
 
     /**
@@ -51,7 +65,8 @@ impl Module for RootModule {
     fn print_help(&self) {
         println!("exit: exit the current module");
         println!("/help: Print this help message");
-        println!("/quit: exit the CDMP");
+        println!("/play <filename>: Play a certain music file");
+        println!("/quit: exit CDMP");
     }
 }
 
@@ -86,7 +101,15 @@ fn exec_modules(current_modules: &mut Vec<Box<dyn Module>>) {
             }
         }
         if !command_handled {
-            if command == "/quit" {
+            // last resort
+            if command == "/help" {
+                // we print the help of all the modules that are loaded at the moment
+                for module in current_modules.iter() {
+                    println!("Module {} help: ", module.get_name());
+                    module.print_help();
+                    println!();
+                }
+            } else if command == "/quit" {
                 break;
             } else if command == "exit" {
                 // pop one module
@@ -94,15 +117,18 @@ fn exec_modules(current_modules: &mut Vec<Box<dyn Module>>) {
                 if current_modules.is_empty() {
                     break;
                 }
+            } else {
+                println!("Unknown command: {}", command);
+                println!("Consider running '/help'");
             }
-            println!("Unknown command: {}", command);
-            println!("Consider running '/help'");
         }
         println!();
     }
 }
 
 pub fn run_cdmp() {
+    println!("Welcome to CDMP!");
+    println!("send '/help' if you need some help");
     let mut current_modules: Vec<Box<dyn Module>> = vec![RootModule::new()];
     exec_modules(&mut current_modules);
     // if we are over here, we are done
