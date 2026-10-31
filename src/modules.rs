@@ -4,7 +4,7 @@
  *
  * Released as part of cdmp
  */
-use crate::cdmp::player::Player;
+use crate::player::Player;
 
 pub trait Module {
     fn get_name(&self) -> &str;
