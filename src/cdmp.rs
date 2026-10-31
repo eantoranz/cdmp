@@ -10,6 +10,7 @@ mod prompt;
 
 use crate::cdmp::modules::{Module, RootModule};
 use crate::cdmp::prompt::Prompt;
+use log::{debug, info};
 use std::io;
 use std::io::Write;
 
@@ -32,6 +33,7 @@ impl CDMP {
     }
 
     fn run(&mut self) {
+        info!("Running CDMP");
         self.exec_modules()
     }
 
@@ -49,6 +51,7 @@ impl CDMP {
             io::stdout().flush().unwrap();
 
             let command = self.prompt.get_line();
+            debug!("Command received from prompt: {}", command);
             let mut command_handled = false;
             for module in self.current_modules.iter_mut().rev() {
                 command_handled = module.exec_command(command.clone());
