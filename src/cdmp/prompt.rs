@@ -5,18 +5,79 @@
  * Released as part of cdmp
  */
 use std::io;
+use std::io::{Read, Write};
+use text_buffer::Buffer;
 
-pub struct Prompt {}
+pub struct Prompt {
+    buffer: Buffer,
+}
 
 impl Prompt {
     pub fn new() -> Self {
-        Prompt {}
+        Prompt {
+            buffer: Buffer::new(),
+        }
     }
 
-    pub fn get_line(&self) -> String {
-        // get next line from prompt
-        let mut input = String::new();
-        io::stdin().read_line(&mut input).unwrap();
-        input.trim_end().to_string()
+    fn read_char(&mut self) -> Result<char, String> {
+        let mut stdin = io::stdin();
+        let mut buffer = [0u8; 4];
+        let first_char: u8;
+        match stdin.read_exact(&mut buffer[..1]) {
+            Err(error) => return Err(error.to_string()),
+            _ => {
+                first_char = buffer[0];
+            }
+        }
+        // it's longer
+        let length = if first_char & 0x80 == 0 {
+            1
+        } else if first_char & 0xe0 == 0xc0 {
+            2
+        } else if first_char & 0xf0 == 0xe0 {
+            3
+        } else if first_char & 0xf8 == 0xf0 {
+            4
+        } else {
+            return Err("Invalid format reading character from stdin".to_string());
+        };
+
+        if length > 1 {
+            stdin.read_exact(&mut buffer[1..length]).unwrap();
+        }
+        let slice = &buffer[..length];
+        Ok(str::from_utf8(slice).unwrap().chars().next().unwrap())
+    }
+
+    pub fn get_line(&mut self) -> String {
+        let mut stdout = std::io::stdout();
+        loop {
+            match self.read_char() {
+                Err(err) => {
+                    eprintln!("Error reading from stdin: {}", err)
+                }
+                Ok(char) => {
+                    if char == 10 as char {
+                        // enter
+                        let res = self.buffer.to_string();
+                        self.buffer.delete_backwards(self.buffer.len());
+                        return res;
+                    }
+                    if char == 8 as char {
+                        // backspace
+                        if self.buffer.len() > 0 {
+                            self.buffer.delete_backwards(1);
+                            stdout.write([char as u8].as_ref()).unwrap();
+                        } else {
+                            // can't go back another character so do nothing
+                        }
+                    } else {
+                        // there are a few other chars that have to be treated with care (up, down and so on)
+                        self.buffer.insert_char(char);
+                        stdout.write([char as u8].as_ref()).unwrap();
+                    }
+                }
+            }
+        }
     }
 }
