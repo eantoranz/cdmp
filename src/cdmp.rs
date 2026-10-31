@@ -6,8 +6,10 @@
  */
 mod modules;
 mod player;
+mod prompt;
 
 use crate::cdmp::modules::{Module, RootModule};
+use crate::cdmp::prompt::Prompt;
 use std::io;
 use std::io::Write;
 
@@ -16,25 +18,21 @@ use std::io::Write;
  */
 struct CDMP {
     current_modules: Vec<Box<dyn Module>>,
+    prompt: Prompt,
 }
 
 impl CDMP {
     fn new() -> CDMP {
         let current_modules: Vec<Box<dyn Module>> = vec![RootModule::new()];
-        CDMP { current_modules }
+        let prompt = Prompt::new();
+        CDMP {
+            current_modules,
+            prompt,
+        }
     }
 
     fn run(&mut self) {
         self.exec_modules()
-    }
-
-    /**
-     * Read input from user until a command is specified
-     */
-    fn read_command(&self) -> String {
-        let mut input = String::new();
-        io::stdin().read_line(&mut input).unwrap();
-        input.trim_end().to_string()
     }
 
     /**
@@ -50,7 +48,7 @@ impl CDMP {
             print!(":");
             io::stdout().flush().unwrap();
 
-            let command = self.read_command();
+            let command = self.prompt.get_line();
             let mut command_handled = false;
             for module in self.current_modules.iter_mut().rev() {
                 command_handled = module.exec_command(command.clone());
