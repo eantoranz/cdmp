@@ -12,8 +12,8 @@ mod player;
 mod prompt;
 
 use crate::modules::{Module, RootModule};
-use crate::prompt::Prompt;
-use log::{debug, info};
+use crate::prompt::{Prompt, PromptEvent};
+use log::info;
 use std::io;
 use std::io::Write;
 
@@ -44,47 +44,60 @@ impl CDMP {
      * Run the current modules
      */
     fn exec_modules(&mut self) {
+        let mut print_header = true;
         loop {
             // print the prompt
-            print!("{}", self.current_modules[0].get_name());
-            for module in self.current_modules[1..].iter() {
-                print!("->{}", module.get_name());
+            if print_header {
+                print!("{}", self.current_modules[0].get_name());
+                for module in self.current_modules[1..].iter() {
+                    print!("->{}", module.get_name());
+                }
+                print!(":");
+                io::stdout().flush().unwrap();
+                print_header = false;
             }
-            print!(":");
-            io::stdout().flush().unwrap();
 
-            let command = self.prompt.get_line();
-            debug!("Command received from prompt: {}", command);
-            let mut command_handled = false;
-            for module in self.current_modules.iter_mut().rev() {
-                command_handled = module.exec_command(command.clone());
-                if command_handled {
-                    break;
+            let prompt_event = self.prompt.next_event();
+            match prompt_event {
+                PromptEvent::Error(err) => {
+                    println!("Error reading from prompt: {}", err);
+                }
+                PromptEvent::KeyPressed(_s, _c) => {}
+                PromptEvent::NewLine(command) => {
+                    print_header = true;
+                    println!("Command from prompt: {}", command);
+                    let mut command_handled = false;
+                    for module in self.current_modules.iter_mut().rev() {
+                        command_handled = module.exec_command(command.clone());
+                        if command_handled {
+                            break;
+                        }
+                    }
+                    if !command_handled {
+                        // last resort
+                        if command == "/help" {
+                            // we print the help of all the modules that are loaded at the moment
+                            for module in self.current_modules.iter() {
+                                println!("Module {} help: ", module.get_name());
+                                module.print_help();
+                                println!();
+                            }
+                        } else if command == "/quit" {
+                            break;
+                        } else if command == "exit" {
+                            // pop one module
+                            self.current_modules.pop();
+                            if self.current_modules.is_empty() {
+                                break;
+                            }
+                        } else {
+                            println!("Unknown command: {}", command);
+                            println!("Consider running '/help'");
+                        }
+                    }
+                    println!();
                 }
             }
-            if !command_handled {
-                // last resort
-                if command == "/help" {
-                    // we print the help of all the modules that are loaded at the moment
-                    for module in self.current_modules.iter() {
-                        println!("Module {} help: ", module.get_name());
-                        module.print_help();
-                        println!();
-                    }
-                } else if command == "/quit" {
-                    break;
-                } else if command == "exit" {
-                    // pop one module
-                    self.current_modules.pop();
-                    if self.current_modules.is_empty() {
-                        break;
-                    }
-                } else {
-                    println!("Unknown command: {}", command);
-                    println!("Consider running '/help'");
-                }
-            }
-            println!();
         }
     }
 }

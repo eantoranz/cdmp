@@ -6,9 +6,15 @@
  */
 use log::trace;
 use std::io;
-use std::io::{Read, Write};
+use std::io::{Read, Write, stdout};
 use std::os::fd::AsRawFd;
 use text_buffer::Buffer;
+
+pub enum PromptEvent {
+    Error(String),
+    KeyPressed(String, char), // current content of buffer (after processing), key that was pressed
+    NewLine(String),
+}
 
 pub struct Prompt {
     history: Vec<Buffer>, // current buffer is what is pointed to by history_index
@@ -114,59 +120,63 @@ impl Prompt {
         Ok(())
     }
 
-    pub fn get_line(&mut self) -> String {
-        let mut stdout = io::stdout();
-        loop {
-            match self.read_char() {
-                Err(err) => {
-                    eprintln!("Error reading from stdin: {}", err)
-                }
-                Ok(char) => {
-                    match char {
-                        '\u{8}' => {
-                            // backspace
-                            if self.history[self.history_index].len() > 0 {
-                                self.history[self.history_index].delete_backwards(1);
-                                print!("{} {}", char, char); // backspace, space, backspace
-                            } else {
-                                // can't go back another character so do nothing
-                            }
-                        }
-                        '\u{a}' => {
-                            // enter
-                            let res = self.history[self.history_index].to_string();
-                            self.history.insert(0, Buffer::new());
-
-                            self.set_history_index(0).unwrap();
-                            println!();
-                            return res;
-                        }
-                        '\u{2190}' => {
-                            // LEFT
-                        }
-                        '\u{2191}' => {
-                            // UP
-                            if self.history_index + 1 < self.history.len() {
-                                self.set_history_index(self.history_index + 1).unwrap();
-                            }
-                        }
-                        '\u{2192}' => {
-                            // RIGHT
-                        }
-                        '\u{2193}' => {
-                            // DOWN
-                            if self.history_index > 0 {
-                                self.set_history_index(self.history_index - 1).unwrap();
-                            }
-                        }
-                        // Other special characters? home/end
-                        _ => {
-                            self.history[self.history_index].insert_char(char);
-                            print!("{}", char);
+    pub fn next_event(&mut self) -> PromptEvent {
+        match self.read_char() {
+            Err(err) => {
+                trace!("Error reading from stdin: {}", err);
+                PromptEvent::Error(format!("Error reading from stdin: {}", err))
+            }
+            Ok(char) => {
+                let mut echo_character = false; // will probably not write it
+                match char {
+                    '\u{8}' => {
+                        // backspace
+                        if self.history[self.history_index].len() > 0 {
+                            self.history[self.history_index].delete_backwards(1);
+                            print!("{} {}", char, char); // backspace, space, backspace
                         }
                     }
-                    stdout.flush().unwrap();
+                    '\u{9}' => {
+                        // TAB
+                    }
+                    '\u{a}' => {
+                        // enter
+                        let res = self.history[self.history_index].to_string();
+                        self.history.insert(0, Buffer::new());
+
+                        self.set_history_index(0).unwrap();
+                        println!(); // finish line
+                        return PromptEvent::NewLine(res);
+                    }
+                    '\u{2190}' => {
+                        // LEFT
+                    }
+                    '\u{2191}' => {
+                        // UP
+                        if self.history_index + 1 < self.history.len() {
+                            self.set_history_index(self.history_index + 1).unwrap();
+                        }
+                    }
+                    '\u{2192}' => {
+                        // RIGHT
+                    }
+                    '\u{2193}' => {
+                        // DOWN
+                        if self.history_index > 0 {
+                            self.set_history_index(self.history_index - 1).unwrap();
+                        }
+                    }
+                    // Other special characters? home/end
+                    _ => {
+                        echo_character = true;
+                        self.history[self.history_index].insert_char(char);
+                    }
+                };
+                if echo_character {
+                    print!("{}", char);
+                    stdout().flush().unwrap();
                 }
+                return PromptEvent::KeyPressed(self.history[self.history_index].to_string(), char);
             }
         }
     }
