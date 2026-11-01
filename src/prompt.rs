@@ -7,16 +7,25 @@
 use log::trace;
 use std::io;
 use std::io::{Read, Write};
+use std::os::fd::AsRawFd;
 use text_buffer::Buffer;
 
 pub struct Prompt {
-    buffer: Buffer,
+    history: Vec<Buffer>, // current buffer is what is pointed to by history_index
+    history_index: usize, // 0 is last item, 1 = one before last, 2 = 2 before last, and so on
 }
 
 impl Prompt {
     pub fn new() -> Self {
+        //disable echoing
+        let fd = io::stdin().as_raw_fd();
+        let mut termios = termios::Termios::from_fd(fd).unwrap();
+        termios.c_lflag &= !(termios::ECHO | termios::ICANON);
+        termios::tcsetattr(fd, termios::TCSANOW, &termios).unwrap();
+
         Prompt {
-            buffer: Buffer::new(),
+            history: vec![Buffer::new()],
+            history_index: 0,
         }
     }
 
@@ -31,11 +40,12 @@ impl Prompt {
             }
         }
         // it's longer
-        let length = if first_char & 0x80 == 0 {
+        trace!("Read char: {} ({})", first_char, first_char as char);
+        let length = if first_char & 0x80 == 0 && first_char != 27 {
             1
         } else if first_char & 0xe0 == 0xc0 {
             2
-        } else if first_char & 0xf0 == 0xe0 {
+        } else if first_char & 0xf0 == 0xe0 || first_char == 27 {
             3
         } else if first_char & 0xf8 == 0xf0 {
             4
@@ -43,20 +53,69 @@ impl Prompt {
             return Err("Invalid format reading character from stdin".to_string());
         };
 
+        if length == 1 {
+            // deal with some special cases
+            if first_char == 127 {
+                return Ok(8u8 as char); // backspace
+            }
+        }
+
+        trace!("Length of character to read from stdin: {}", length);
         if length > 1 {
             stdin.read_exact(&mut buffer[1..length]).unwrap();
         }
         let slice = &buffer[..length];
-        let final_char = str::from_utf8(slice).unwrap().chars().next().unwrap();
+        let final_char = if first_char == 27 {
+            // special characters that have to be mapped by hand, apparently as std::from_utf8 seems not to treat them the right way
+            if buffer[1] == '[' as u8 {
+                match buffer[2] as char {
+                    'A' => '\u{2191}', // UP
+                    'B' => '\u{2193}', // DOWN
+                    'C' => '\u{2192}', // RIGHT
+                    'D' => '\u{2190}', // LEFT
+                    _ => return Err("Invalid format reading character from stdin".to_string()),
+                }
+            } else {
+                return Err("Invalid format reading character from stdin".to_string());
+            }
+        } else {
+            str::from_utf8(slice).unwrap().chars().next().unwrap()
+        };
         trace!(
             "Character read from stdin: {} ({})",
-            final_char, final_char as u32
+            final_char as u32, final_char
         );
         Ok(final_char)
     }
 
+    fn set_history_index(&mut self, new_index: usize) -> Result<(), String> {
+        if new_index >= self.history.len() {
+            return Err("Trying to set history index over the history length".to_string());
+        }
+
+        let previous_length = self.history[self.history_index].as_str().chars().count();
+        let new_length = self.history[new_index].as_str().chars().count();
+
+        // we can still move one item higher into history
+        self.history_index = new_index;
+
+        // replace the content of the prompt on stdout
+        // go back and write new content
+        print!(
+            "{}{}",
+            "\u{8}".repeat(previous_length),
+            self.history[self.history_index].as_str()
+        );
+        if new_length < previous_length {
+            // old buffer was longer than the new one
+            let remainder = previous_length - new_length;
+            print!("{}{}", " ".repeat(remainder), "\u{8}".repeat(remainder));
+        }
+        Ok(())
+    }
+
     pub fn get_line(&mut self) -> String {
-        let mut stdout = std::io::stdout();
+        let mut stdout = io::stdout();
         loop {
             match self.read_char() {
                 Err(err) => {
@@ -66,39 +125,58 @@ impl Prompt {
                     match char {
                         '\u{8}' => {
                             // backspace
-                            if self.buffer.len() > 0 {
-                                self.buffer.delete_backwards(1);
-                                stdout.write([char as u8].as_ref()).unwrap();
+                            if self.history[self.history_index].len() > 0 {
+                                self.history[self.history_index].delete_backwards(1);
+                                print!("{} {}", char, char); // backspace, space, backspace
                             } else {
                                 // can't go back another character so do nothing
                             }
                         }
                         '\u{a}' => {
                             // enter
-                            let res = self.buffer.to_string();
-                            self.buffer.delete_backwards(self.buffer.len());
+                            let res = self.history[self.history_index].to_string();
+                            self.history.insert(0, Buffer::new());
+
+                            self.set_history_index(0).unwrap();
+                            println!();
                             return res;
                         }
                         '\u{2190}' => {
-                            // RIGHT
+                            // LEFT
                         }
                         '\u{2191}' => {
                             // UP
+                            if self.history_index + 1 < self.history.len() {
+                                self.set_history_index(self.history_index + 1).unwrap();
+                            }
                         }
                         '\u{2192}' => {
-                            // LEFT
+                            // RIGHT
                         }
                         '\u{2193}' => {
                             // DOWN
+                            if self.history_index > 0 {
+                                self.set_history_index(self.history_index - 1).unwrap();
+                            }
                         }
-                        // Other characters? home/end
+                        // Other special characters? home/end
                         _ => {
-                            self.buffer.insert_char(char);
-                            stdout.write([char as u8].as_ref()).unwrap();
+                            self.history[self.history_index].insert_char(char);
+                            print!("{}", char);
                         }
                     }
+                    stdout.flush().unwrap();
                 }
             }
         }
+    }
+}
+
+impl Drop for Prompt {
+    fn drop(&mut self) {
+        let fd = io::stdin().as_raw_fd();
+        let mut termios = termios::Termios::from_fd(fd).unwrap();
+        termios.c_lflag |= termios::ECHO | termios::ICANON;
+        termios::tcsetattr(fd, termios::TCSANOW, &termios).unwrap();
     }
 }
