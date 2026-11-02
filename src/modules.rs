@@ -44,7 +44,7 @@ impl Module for RootModule {
             } else {
                 // the user wants to play a certain file
                 let filename = command.splitn(2, ' ').nth(1).unwrap();
-                self.player.play_music_file(filename.to_string()).unwrap()
+                self.player.play_file(filename.to_string()).unwrap()
             }
             true
         } else {

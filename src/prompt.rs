@@ -176,7 +176,7 @@ impl Prompt {
                     print!("{}", char);
                     stdout().flush().unwrap();
                 }
-                return PromptEvent::KeyPressed(self.history[self.history_index].to_string(), char);
+                PromptEvent::KeyPressed(self.history[self.history_index].to_string(), char)
             }
         }
     }

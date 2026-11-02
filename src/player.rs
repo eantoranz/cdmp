@@ -4,6 +4,8 @@
  *
  * Released as part of cdmp
  */
+use crate::player::PlayerCommand::*;
+use log::debug;
 use rodio::MixerDeviceSink;
 use std::fs::File;
 use std::io::BufReader;
@@ -11,14 +13,20 @@ use std::sync::mpsc;
 use std::sync::mpsc::Sender;
 use std::thread;
 
+pub enum PlayerCommand {
+    PlayFile(String),
+    Quit(),
+    Stop(), // stop playing sounds
+}
+
 pub struct Player {
     _sink_handle: MixerDeviceSink, // we keep this so that rodio playing does not fall apart
-    tx: Sender<String>,
+    tx: Sender<PlayerCommand>,
 }
 
 impl Player {
     pub fn new() -> Player {
-        let (tx, rx) = mpsc::channel::<String>();
+        let (tx, rx) = mpsc::channel::<PlayerCommand>();
 
         let mut sink_handle =
             rodio::DeviceSinkBuilder::open_default_sink().expect("open default audio stream");
@@ -28,9 +36,8 @@ impl Player {
         thread::spawn(move || {
             loop {
                 if let Ok(cmd) = rx.recv() {
-                    if cmd.starts_with("play ") {
-                        let filename = cmd.splitn(2, ' ').nth(1).unwrap();
-                        match File::open(filename) {
+                    match cmd {
+                        PlayFile(filename) => match File::open(filename) {
                             Ok(file) => {
                                 let buffer = BufReader::new(file);
                                 player.skip_one();
@@ -39,12 +46,18 @@ impl Player {
                             Err(error) => {
                                 println!("Error while reading file: {}", error);
                             }
+                        },
+                        Quit() => {
+                            player.stop();
+                            break; // no more looping
                         }
-                    } else {
-                        eprintln!("Player: Unknown command: {}", cmd);
+                        Stop() => {
+                            player.stop();
+                        }
                     }
                 }
             }
+            debug!("Stopping player");
         });
 
         Player {
@@ -53,15 +66,22 @@ impl Player {
         }
     }
 
-    fn send_message(&self, message: String) -> Result<(), String> {
-        let res = match self.tx.send(message) {
+    fn send_command(&self, command: PlayerCommand) -> Result<(), String> {
+        match self.tx.send(command) {
             Ok(_) => Ok(()),
             Err(error) => Err(error.to_string()),
-        };
-        res
+        }
     }
 
-    pub fn play_music_file(&mut self, filename: String) -> Result<(), String> {
-        self.send_message(format!("play {}", filename))
+    pub fn play_file(&self, filename: String) -> Result<(), String> {
+        self.send_command(PlayFile(filename))
+    }
+
+    pub fn quit(&self) -> Result<(), String> {
+        self.send_command(Quit())
+    }
+
+    pub fn stop(&self) -> Result<(), String> {
+        self.send_command(Stop())
     }
 }
