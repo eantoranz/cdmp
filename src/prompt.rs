@@ -133,7 +133,8 @@ impl Prompt {
                         // backspace
                         if self.history[self.history_index].len() > 0 {
                             self.history[self.history_index].delete_backwards(1);
-                            print!("{} {}", char, char); // backspace, space, backspace
+                            print!("{} ", char); // backspace, space
+                            echo_character = true;
                         }
                     }
                     '\u{9}' => {
