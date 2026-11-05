@@ -47,6 +47,12 @@ impl Module for RootModule {
                 self.player.play_file(filename.to_string()).unwrap()
             }
             true
+        } else if command.starts_with("/stop") {
+            self.player.stop().unwrap();
+            true
+        } else if command == "/quit" {
+            self.player.quit().unwrap();
+            false // we let it slide so it is caught outside
         } else {
             false
         }
@@ -56,9 +62,10 @@ impl Module for RootModule {
      * Help for the root module, which (probably?) works for all modules
      */
     fn print_help(&self) {
-        println!("exit: exit the current module");
-        println!("/help: Print this help message");
+        println!("exit:             exit the current module");
+        println!("/help:            Print this help message");
         println!("/play <filename>: Play a certain music file");
-        println!("/quit: exit CDMP");
+        println!("/stop:            Stop playing music");
+        println!("/quit:            exit CDMP");
     }
 }

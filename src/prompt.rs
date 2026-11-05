@@ -117,6 +117,7 @@ impl Prompt {
             let remainder = previous_length - new_length;
             print!("{}{}", " ".repeat(remainder), "\u{8}".repeat(remainder));
         }
+        stdout().flush().unwrap();
         Ok(())
     }
 

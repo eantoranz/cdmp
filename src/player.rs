@@ -5,7 +5,7 @@
  * Released as part of cdmp
  */
 use crate::player::PlayerCommand::*;
-use log::debug;
+use log::{debug, info};
 use rodio::MixerDeviceSink;
 use std::fs::File;
 use std::io::BufReader;
@@ -37,8 +37,9 @@ impl Player {
             loop {
                 if let Ok(cmd) = rx.recv() {
                     match cmd {
-                        PlayFile(filename) => match File::open(filename) {
+                        PlayFile(filename) => match File::open(filename.clone()) {
                             Ok(file) => {
+                                info!("Playing file {}", filename.clone());
                                 let buffer = BufReader::new(file);
                                 player.skip_one();
                                 player.append(rodio::Decoder::try_from(buffer).unwrap());

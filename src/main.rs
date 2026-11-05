@@ -7,12 +7,15 @@
 
 use env_logger::Env;
 
+mod args;
 mod modules;
 mod player;
 mod prompt;
 
+use crate::args::Args;
 use crate::modules::{Module, RootModule};
 use crate::prompt::{Prompt, PromptEvent};
+use clap::Parser;
 use log::{debug, info};
 use std::io;
 use std::io::Write;
@@ -21,21 +24,26 @@ use std::io::Write;
  * When the app starts, it only has the Root module
  */
 struct CDMP {
+    args: Args,
     current_modules: Vec<Box<dyn Module>>,
     prompt: Prompt,
 }
 
 impl CDMP {
     fn new() -> CDMP {
+        let args = Args::parse();
         let current_modules: Vec<Box<dyn Module>> = vec![RootModule::new()];
         let prompt = Prompt::new();
         CDMP {
+            args,
             current_modules,
             prompt,
         }
     }
 
     fn run(&mut self) {
+        println!("Welcome to CDMP!");
+        println!("send '/help' if you need some help");
         info!("Running CDMP");
         self.exec_modules()
     }
@@ -44,6 +52,10 @@ impl CDMP {
      * Run the current modules
      */
     fn exec_modules(&mut self) {
+        self.args
+            .file
+            .as_ref()
+            .map(|file| self.current_modules[0].exec_command(format!("/play {}", file.display())));
         let mut print_header = true;
         loop {
             // print the prompt
@@ -107,8 +119,6 @@ impl CDMP {
  */
 fn main() {
     env_logger::Builder::from_env(Env::default()).init();
-    println!("Welcome to CDMP!");
-    println!("send '/help' if you need some help");
     let mut cdmp = CDMP::new();
     cdmp.run();
     // if we are over here, we are done
