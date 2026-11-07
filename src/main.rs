@@ -4,8 +4,8 @@
  *
  * Released as part of cdmp
  */
-
 use env_logger::Env;
+use std::sync::{Arc, Mutex};
 
 mod args;
 mod modules;
@@ -15,6 +15,7 @@ mod ui;
 use crate::args::Args;
 use crate::modules::{Module, RootModule};
 use crate::player::Player;
+use crate::ui::board;
 use crate::ui::board::Board;
 use clap::Parser;
 use log::{debug, info};
@@ -26,7 +27,7 @@ use ui::prompt::{Prompt, PromptEvent};
 struct CDMP {
     args: Args,
     current_modules: Vec<Box<dyn Module>>,
-    board: Board,
+    board: Arc<Mutex<Board>>,
     prompt: Prompt,
     player: Player,
 }
@@ -37,7 +38,7 @@ impl CDMP {
         let current_modules: Vec<Box<dyn Module>> = vec![RootModule::new()];
         let board = Board::new();
         let prompt = Prompt::new();
-        let player = Player::new();
+        let player = Player::new(board.clone());
         CDMP {
             args,
             current_modules,
@@ -47,16 +48,23 @@ impl CDMP {
         }
     }
 
+    fn write_on_board(&self, message: &str) {
+        board::write(&self.board, message)
+    }
+
+    fn write_error_on_board(&self, message: &str) {
+        board::write_error(&self.board, message)
+    }
+
     fn run(&mut self) {
-        self.board.write("Welcome to CDMP!");
-        self.board.write("send '/help' if you need some help");
+        self.write_on_board("Welcome to CDMP!");
+        self.write_on_board("send '/help' if you need some help");
         info!("Running CDMP");
         self.exec_modules()
     }
 
     fn write_prompt(&mut self) {
-        let mut prefix = "".to_string();
-        prefix = self.current_modules[0].get_name().to_string();
+        let mut prefix = self.current_modules[0].get_name().to_string();
         for module in self.current_modules[1..].iter() {
             prefix += format!("->{}", module.get_name()).as_str();
         }
@@ -79,12 +87,13 @@ impl CDMP {
             let prompt_event = self.prompt.next_event();
             match prompt_event {
                 PromptEvent::Error(err) => {
-                    self.board
-                        .write_error(format!("Error reading from prompt: {}", err).as_str());
+                    self.write_error_on_board(
+                        format!("Error reading from prompt: {}", err).as_str(),
+                    );
                 }
                 PromptEvent::KeyPressed(_s, _c) => self.prompt.write_prompt(""),
                 PromptEvent::NewLine(command) => {
-                    self.board.write("<INTRO>"); // CR
+                    self.write_on_board("<INTRO>"); // NL
                     debug!("Command from prompt: {}", command);
                     let mut command_handled = false;
                     for module in self.current_modules.iter_mut().rev() {
@@ -96,8 +105,9 @@ impl CDMP {
                     if !command_handled {
                         if command.starts_with("/play") {
                             if command == "/play" {
-                                self.board
-                                    .write_error("You need to provide the filename to play");
+                                self.write_error_on_board(
+                                    "You need to provide the filename to play",
+                                );
                             } else {
                                 // the user wants to play a certain file
                                 let filename = command.splitn(2, ' ').nth(1).unwrap();
@@ -113,10 +123,11 @@ impl CDMP {
                         } else if command == "/help" {
                             // we print the help of all the modules that are loaded at the moment
                             for module in self.current_modules.iter() {
-                                self.board
-                                    .write(format!("Module {} help: ", module.get_name()).as_str());
+                                self.write_on_board(
+                                    format!("Module {} help: ", module.get_name()).as_str(),
+                                );
                                 module.print_help();
-                                self.board.write("");
+                                self.write_on_board("");
                             }
                             self.print_help();
                         } else if command == "/quit" {
@@ -126,12 +137,13 @@ impl CDMP {
                             self.current_modules.pop();
                             continue;
                         } else {
-                            self.board
-                                .write_error(format!("Unknown command: {}", command).as_str());
-                            self.board.write_error("Consider running '/help'");
+                            self.write_error_on_board(
+                                format!("Unknown command: {}", command).as_str(),
+                            );
+                            self.write_error_on_board("Consider running '/help'");
                         }
                     }
-                    self.board.write("");
+                    self.write_on_board("");
                 }
             }
         }
@@ -142,14 +154,11 @@ impl CDMP {
     }
 
     fn print_help(&self) {
-        self.board
-            .write("/exit:            exit the current module");
-        self.board
-            .write("/help:            Print this help message");
-        self.board
-            .write("/play <filename>: Play a certain music file");
-        self.board.write("/stop:            Stop playing music");
-        self.board.write("/quit:            exit CDMP");
+        self.write_on_board("/exit:            exit the current module");
+        self.write_on_board("/help:            Print this help message");
+        self.write_on_board("/play <filename>: Play a certain music file");
+        self.write_on_board("/stop:            Stop playing music");
+        self.write_on_board("/quit:            exit CDMP");
     }
 }
 

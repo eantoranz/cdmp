@@ -5,12 +5,14 @@
  * Released as part of cdmp
  */
 use crate::player::PlayerCommand::*;
-use log::{debug, info};
+use crate::ui::board;
+use crate::ui::board::Board;
+use log::debug;
 use rodio::MixerDeviceSink;
 use std::fs::File;
 use std::io::BufReader;
-use std::sync::mpsc;
 use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 
 pub enum PlayerCommand {
@@ -25,7 +27,7 @@ pub struct Player {
 }
 
 impl Player {
-    pub fn new() -> Player {
+    pub fn new(board: Arc<Mutex<Board>>) -> Player {
         let (tx, rx) = mpsc::channel::<PlayerCommand>();
 
         let mut sink_handle =
@@ -40,13 +42,33 @@ impl Player {
                         match cmd {
                             PlayFile(filename) => match File::open(filename.clone()) {
                                 Ok(file) => {
-                                    info!("Playing file {}", filename.clone());
+                                    board::write(
+                                        &board,
+                                        format!("Playing file {}", filename.clone()).as_str(),
+                                    );
                                     let buffer = BufReader::new(file);
                                     player.skip_one();
-                                    player.append(rodio::Decoder::try_from(buffer).unwrap());
+                                    match rodio::Decoder::try_from(buffer) {
+                                        Ok(decoder) => {
+                                            player.append(decoder);
+                                        }
+                                        Err(error) => {
+                                            board::write_error(
+                                                &board,
+                                                format!(
+                                                    "Error trying to play music file: {}",
+                                                    error
+                                                )
+                                                .as_str(),
+                                            );
+                                        }
+                                    }
                                 }
                                 Err(error) => {
-                                    println!("Error while reading file: {}", error);
+                                    board::write_error(
+                                        &board,
+                                        format!("Error while reading file: {}", error).as_str(),
+                                    );
                                 }
                             },
                             Quit() => {
