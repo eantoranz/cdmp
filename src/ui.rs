@@ -4,4 +4,5 @@
  *
  * Released as part of cdmp
  */
+pub mod board;
 pub mod prompt;

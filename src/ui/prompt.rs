@@ -128,14 +128,12 @@ impl Prompt {
                 PromptEvent::Error(format!("Error reading from stdin: {}", err))
             }
             Ok(char) => {
-                let mut echo_character = false; // will probably not write it
                 match char {
                     '\u{8}' => {
                         // backspace
                         if self.history[self.history_index].len() > 0 {
                             self.history[self.history_index].delete_backwards(1);
                             print!("{} ", char); // backspace, space
-                            echo_character = true;
                         }
                     }
                     '\u{9}' => {
@@ -147,7 +145,6 @@ impl Prompt {
                         self.history.insert(0, Buffer::new());
 
                         self.set_history_index(0).unwrap();
-                        println!(); // finish line
                         return PromptEvent::NewLine(res);
                     }
                     '\u{2190}' => {
@@ -170,17 +167,20 @@ impl Prompt {
                     }
                     // Other special characters? home/end
                     _ => {
-                        echo_character = true;
                         self.history[self.history_index].insert_char(char);
                     }
                 };
-                if echo_character {
-                    print!("{}", char);
-                    stdout().flush().unwrap();
-                }
                 PromptEvent::KeyPressed(self.history[self.history_index].to_string(), char)
             }
         }
+    }
+
+    /**
+     * Need to write the prompt (the line has been cleaned)
+     */
+    pub fn write_prompt(&self, prefix: &str) {
+        print!("{}{}{}", "\u{d}", prefix, self.history[self.history_index]);
+        stdout().flush().unwrap();
     }
 }
 
