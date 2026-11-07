@@ -35,26 +35,32 @@ impl Player {
 
         thread::spawn(move || {
             loop {
-                if let Ok(cmd) = rx.recv() {
-                    match cmd {
-                        PlayFile(filename) => match File::open(filename.clone()) {
-                            Ok(file) => {
-                                info!("Playing file {}", filename.clone());
-                                let buffer = BufReader::new(file);
-                                player.skip_one();
-                                player.append(rodio::Decoder::try_from(buffer).unwrap());
+                match rx.recv() {
+                    Ok(cmd) => {
+                        match cmd {
+                            PlayFile(filename) => match File::open(filename.clone()) {
+                                Ok(file) => {
+                                    info!("Playing file {}", filename.clone());
+                                    let buffer = BufReader::new(file);
+                                    player.skip_one();
+                                    player.append(rodio::Decoder::try_from(buffer).unwrap());
+                                }
+                                Err(error) => {
+                                    println!("Error while reading file: {}", error);
+                                }
+                            },
+                            Quit() => {
+                                player.stop();
+                                break; // no more looping
                             }
-                            Err(error) => {
-                                println!("Error while reading file: {}", error);
+                            Stop() => {
+                                player.stop();
                             }
-                        },
-                        Quit() => {
-                            player.stop();
-                            break; // no more looping
                         }
-                        Stop() => {
-                            player.stop();
-                        }
+                    }
+                    Err(e) => {
+                        debug!("Channel to read commands has been closed: {}", e);
+                        break;
                     }
                 }
             }
