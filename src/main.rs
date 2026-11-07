@@ -10,15 +10,16 @@ use env_logger::Env;
 mod args;
 mod modules;
 mod player;
-mod prompt;
+mod ui;
 
 use crate::args::Args;
 use crate::modules::{Module, RootModule};
-use crate::prompt::{Prompt, PromptEvent};
+use crate::player::Player;
 use clap::Parser;
 use log::{debug, info};
 use std::io;
 use std::io::Write;
+use ui::prompt::{Prompt, PromptEvent};
 
 /**
  * When the app starts, it only has the Root module
@@ -27,6 +28,7 @@ struct CDMP {
     args: Args,
     current_modules: Vec<Box<dyn Module>>,
     prompt: Prompt,
+    player: Player,
 }
 
 impl CDMP {
@@ -34,10 +36,12 @@ impl CDMP {
         let args = Args::parse();
         let current_modules: Vec<Box<dyn Module>> = vec![RootModule::new()];
         let prompt = Prompt::new();
+        let player = Player::new();
         CDMP {
             args,
             current_modules,
             prompt,
+            player,
         }
     }
 
@@ -55,9 +59,9 @@ impl CDMP {
         self.args
             .file
             .as_ref()
-            .map(|file| self.current_modules[0].exec_command(format!("/play {}", file.display())));
+            .map(|file| self.play_file(format!("{}", file.display())));
         let mut print_header = true;
-        loop {
+        while !self.current_modules.is_empty() {
             // print the prompt
             if print_header {
                 print!("{}", self.current_modules[0].get_name());
@@ -82,26 +86,39 @@ impl CDMP {
                     for module in self.current_modules.iter_mut().rev() {
                         command_handled = module.exec_command(command.clone());
                         if command_handled {
-                            break;
+                            continue;
                         }
                     }
                     if !command_handled {
-                        // last resort
-                        if command == "/help" {
+                        if command.starts_with("/play") {
+                            if command == "/play" {
+                                println!("You need to provide the filename to play");
+                            } else {
+                                // the user wants to play a certain file
+                                let filename = command.splitn(2, ' ').nth(1).unwrap();
+                                self.play_file(filename.to_string());
+                            }
+                            continue;
+                        } else if command.starts_with("/stop") {
+                            self.player.stop().unwrap();
+                            continue;
+                        } else if command == "/quit" {
+                            self.player.quit().unwrap();
+                            break;
+                        } else if command == "/help" {
                             // we print the help of all the modules that are loaded at the moment
                             for module in self.current_modules.iter() {
                                 println!("Module {} help: ", module.get_name());
                                 module.print_help();
                                 println!();
                             }
+                            print_help();
                         } else if command == "/quit" {
                             break;
-                        } else if command == "exit" {
+                        } else if command == "/exit" {
                             // pop one module
                             self.current_modules.pop();
-                            if self.current_modules.is_empty() {
-                                break;
-                            }
+                            continue;
                         } else {
                             println!("Unknown command: {}", command);
                             println!("Consider running '/help'");
@@ -112,6 +129,18 @@ impl CDMP {
             }
         }
     }
+
+    fn play_file(&self, filename: String) {
+        self.player.play_file(filename).unwrap()
+    }
+}
+
+fn print_help() {
+    println!("/exit:            exit the current module");
+    println!("/help:            Print this help message");
+    println!("/play <filename>: Play a certain music file");
+    println!("/stop:            Stop playing music");
+    println!("/quit:            exit CDMP");
 }
 
 /**
