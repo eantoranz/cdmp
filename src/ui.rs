@@ -6,3 +6,4 @@
  */
 pub mod board;
 pub mod prompt;
+mod terminal;

@@ -4,6 +4,8 @@
  *
  * Released as part of cdmp
  */
+use crate::ui::terminal;
+use std::io::{Write, stdout};
 use std::sync::{Arc, Mutex};
 
 pub struct Board {}
@@ -13,12 +15,20 @@ impl Board {
         Arc::new(Mutex::new(Board {}))
     }
 
-    pub fn write(&self, message: &str) -> () {
-        println!("msg: {}", message); // write to stdout for the time being
+    fn write_raw(&mut self, message: &str) {
+        // we write on the line that is the prompt at the time
+        print!("\r{}", message);
+        terminal::clear_line_to_the_right();
+        println!();
+        stdout().flush().unwrap()
     }
 
-    pub fn write_error(&self, message: &str) -> () {
-        eprintln!("error: {}", message);
+    pub fn write(&mut self, message: &str) -> () {
+        self.write_raw(message);
+    }
+
+    pub fn write_error(&mut self, message: &str) -> () {
+        self.write_raw(format!("error: {}", message).as_str());
     }
 }
 

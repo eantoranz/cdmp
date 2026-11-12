@@ -1,3 +1,4 @@
+#![feature(str_split_remainder)]
 /*
  * Copyright 2026 Edmundo Carmona Antoranz
  * Released under the terms of GPLv3
@@ -63,26 +64,30 @@ impl CDMP {
         self.exec_modules()
     }
 
-    fn write_prompt(&mut self) {
+    fn refresh_prompt_prefix(&mut self) {
         let mut prefix = self.current_modules[0].get_name().to_string();
         for module in self.current_modules[1..].iter() {
             prefix += format!("->{}", module.get_name()).as_str();
         }
-        prefix += ":";
-        self.prompt.write_prompt(prefix.as_str());
+        self.prompt.set_prefix(prefix);
+    }
+
+    fn refresh_prompt(&mut self) {
+        self.prompt.write_prompt();
     }
 
     /**
      * Run the current modules
      */
     fn exec_modules(&mut self) {
+        self.refresh_prompt_prefix();
         self.args
             .file
             .as_ref()
             .map(|file| self.play_file(format!("{}", file.display())));
         while !self.current_modules.is_empty() {
             // print the prompt
-            self.write_prompt();
+            self.refresh_prompt();
 
             let prompt_event = self.prompt.next_event();
             match prompt_event {
@@ -91,9 +96,12 @@ impl CDMP {
                         format!("Error reading from prompt: {}", err).as_str(),
                     );
                 }
-                PromptEvent::KeyPressed(_s, _c) => self.prompt.write_prompt(""),
+                PromptEvent::KeyPressed(_s, _c) => self.refresh_prompt(),
                 PromptEvent::NewLine(command) => {
-                    self.write_on_board("<INTRO>"); // NL
+                    // we should:
+                    //- clean the current line (with prefix)
+                    print!("{}", "\u{8}".to_string().repeat(command.len())); // clean the buffer
+                    self.write_on_board(command.as_str());
                     debug!("Command from prompt: {}", command);
                     let mut command_handled = false;
                     for module in self.current_modules.iter_mut().rev() {
@@ -110,8 +118,18 @@ impl CDMP {
                                 );
                             } else {
                                 // the user wants to play a certain file
-                                let filename = command.splitn(2, ' ').nth(1).unwrap();
-                                self.play_file(filename.to_string());
+                                let mut values = command.splitn(2, " ");
+                                values.next();
+                                match values.remainder() {
+                                    None => {
+                                        self.write_error_on_board(
+                                            "Did not provide a filename to play",
+                                        );
+                                    }
+                                    Some(filename) => {
+                                        self.play_file(filename.to_string());
+                                    }
+                                }
                             }
                             continue;
                         } else if command.starts_with("/stop") {
@@ -143,7 +161,6 @@ impl CDMP {
                             self.write_error_on_board("Consider running '/help'");
                         }
                     }
-                    self.write_on_board("");
                 }
             }
         }

@@ -4,10 +4,10 @@
  *
  * Released as part of cdmp
  */
+use crate::ui::terminal;
 use log::trace;
 use std::io;
 use std::io::{Read, Write, stdout};
-use std::os::fd::AsRawFd;
 use text_buffer::Buffer;
 
 pub enum PromptEvent {
@@ -19,19 +19,16 @@ pub enum PromptEvent {
 pub struct Prompt {
     history: Vec<Buffer>, // current buffer is what is pointed to by history_index
     history_index: usize, // 0 is last item, 1 = one before last, 2 = 2 before last, and so on
+    prefix: String,
 }
 
 impl Prompt {
     pub fn new() -> Self {
-        //disable echoing
-        let fd = io::stdin().as_raw_fd();
-        let mut termios = termios::Termios::from_fd(fd).unwrap();
-        termios.c_lflag &= !(termios::ECHO | termios::ICANON);
-        termios::tcsetattr(fd, termios::TCSANOW, &termios).unwrap();
-
+        terminal::setup();
         Prompt {
             history: vec![Buffer::new()],
             history_index: 0,
+            prefix: String::new(),
         }
     }
 
@@ -107,17 +104,12 @@ impl Prompt {
 
         // replace the content of the prompt on stdout
         // go back and write new content
-        print!(
-            "{}{}",
-            "\u{8}".repeat(previous_length),
-            self.history[self.history_index].as_str()
-        );
+        self.write_prompt(); // this already flushes
         if new_length < previous_length {
             // old buffer was longer than the new one
-            let remainder = previous_length - new_length;
-            print!("{}{}", " ".repeat(remainder), "\u{8}".repeat(remainder));
+            terminal::delete_characters_to_the_right(previous_length - new_length);
+            stdout().flush().unwrap();
         }
-        stdout().flush().unwrap();
         Ok(())
     }
 
@@ -178,17 +170,34 @@ impl Prompt {
     /**
      * Need to write the prompt (the line has been cleaned)
      */
-    pub fn write_prompt(&self, prefix: &str) {
-        print!("{}{}{}", "\u{d}", prefix, self.history[self.history_index]);
+    pub fn write_prompt(&self) {
+        print!("\r{}:{}", self.prefix, self.history[self.history_index]);
+        terminal::clear_line_to_the_right();
+        stdout().flush().unwrap();
+    }
+
+    fn get_current_item_content(&self) -> String {
+        self.history[self.history_index].to_string()
+    }
+
+    /**
+     * Delete so many characters to the right of the cursor
+     */
+    pub fn set_prefix(&mut self, prefix: String) {
+        let prev_prefix_length = self.prefix.len();
+        let new_prefix_length = prefix.len();
+        print!("\r{}:{}", self.prefix, self.get_current_item_content());
+        if new_prefix_length < prev_prefix_length {
+            // clear so many characters to the right of the cursor
+            terminal::delete_characters_to_the_right(prev_prefix_length - new_prefix_length);
+        }
+        self.prefix = prefix;
         stdout().flush().unwrap();
     }
 }
 
 impl Drop for Prompt {
     fn drop(&mut self) {
-        let fd = io::stdin().as_raw_fd();
-        let mut termios = termios::Termios::from_fd(fd).unwrap();
-        termios.c_lflag |= termios::ECHO | termios::ICANON;
-        termios::tcsetattr(fd, termios::TCSANOW, &termios).unwrap();
+        terminal::unset()
     }
 }
