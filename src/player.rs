@@ -86,7 +86,7 @@ impl Player {
                     }
                 }
             }
-            debug!("Stopping player");
+            debug!("Stopping player loop");
         });
 
         Player {

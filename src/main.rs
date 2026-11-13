@@ -136,7 +136,6 @@ impl CDMP {
                             self.player.stop().unwrap();
                             continue;
                         } else if command == "/quit" {
-                            self.player.quit().unwrap();
                             break;
                         } else if command == "/help" {
                             // we print the help of all the modules that are loaded at the moment
@@ -164,10 +163,18 @@ impl CDMP {
                 }
             }
         }
+        self.player.quit().unwrap();
+        board::quit(&self.board);
     }
 
     fn play_file(&self, filename: String) {
-        self.player.play_file(filename).unwrap()
+        self.player.play_file(filename.clone()).unwrap();
+        self.set_state(format!("Playing {}", filename));
+    }
+
+    fn set_state(&self, state: String) {
+        board::set_state(&self.board, state);
+        self.prompt.write_prompt()
     }
 
     fn print_help(&self) {

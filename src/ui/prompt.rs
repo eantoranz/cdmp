@@ -107,7 +107,10 @@ impl Prompt {
         self.write_prompt(); // this already flushes
         if new_length < previous_length {
             // old buffer was longer than the new one
-            terminal::delete_characters_to_the_right(previous_length - new_length);
+            print!(
+                "{}",
+                terminal::delete_characters_to_the_right(previous_length - new_length)
+            );
             stdout().flush().unwrap();
         }
         Ok(())
@@ -172,7 +175,7 @@ impl Prompt {
      */
     pub fn write_prompt(&self) {
         print!("\r{}:{}", self.prefix, self.history[self.history_index]);
-        terminal::clear_line_to_the_right();
+        print!("{}", terminal::clear_line_to_the_right());
         stdout().flush().unwrap();
     }
 
@@ -189,7 +192,10 @@ impl Prompt {
         print!("\r{}:{}", self.prefix, self.get_current_item_content());
         if new_prefix_length < prev_prefix_length {
             // clear so many characters to the right of the cursor
-            terminal::delete_characters_to_the_right(prev_prefix_length - new_prefix_length);
+            print!(
+                "{}",
+                terminal::delete_characters_to_the_right(prev_prefix_length - new_prefix_length)
+            );
         }
         self.prefix = prefix;
         stdout().flush().unwrap();

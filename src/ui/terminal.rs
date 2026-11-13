@@ -22,15 +22,27 @@ pub fn unset() {
     termios::tcsetattr(fd, termios::TCSANOW, &termios).unwrap();
 }
 
-pub fn delete_characters_to_the_right(size: usize) {
-    print!("\x1b[{}P", size.to_string())
+pub fn delete_characters_to_the_right(characters: usize) -> String {
+    format!("\x1b[{}P", characters)
 }
 
 // this might come handy later
-pub fn _move_cursor_up(lines: usize) {
-    print!("\u{1b}[{}A", lines.to_string())
+pub fn move_cursor_up(lines: usize) -> String {
+    format!("\x1b[{}A", lines)
 }
 
-pub fn clear_line_to_the_right() {
-    print!("\x1b[K")
+pub fn clear_line_to_the_right() -> String {
+    "\x1b[K".to_string()
+}
+
+pub fn goto_start_of_line() -> String {
+    "\r".to_string()
+}
+
+pub fn save_cursor_position() -> String {
+    "\x1b[s".to_string()
+}
+
+pub fn restore_cursor_position() -> String {
+    "\x1b[u".to_string()
 }
