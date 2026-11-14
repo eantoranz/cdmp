@@ -39,7 +39,7 @@ impl CDMP {
         let current_modules: Vec<Box<dyn Module>> = vec![RootModule::new()];
         let board = Board::new();
         let prompt = Prompt::new();
-        let player = Player::new(board.clone());
+        let player = Player::new();
         CDMP {
             args,
             current_modules,
@@ -100,8 +100,8 @@ impl CDMP {
                 PromptEvent::NewLine(command) => {
                     // we should:
                     //- clean the current line (with prefix)
-                    print!("{}", "\u{8}".to_string().repeat(command.len())); // clean the buffer
                     self.write_on_board(command.as_str());
+                    self.prompt.write_prompt();
                     debug!("Command from prompt: {}", command);
                     let mut command_handled = false;
                     for module in self.current_modules.iter_mut().rev() {
@@ -168,13 +168,20 @@ impl CDMP {
     }
 
     fn play_file(&self, filename: String) {
-        self.player.play_file(filename.clone()).unwrap();
-        self.set_state(format!("Playing {}", filename));
+        match self.player.play_file(filename.clone()) {
+            Err(err) => {
+                info!("Playing file failed: {}", err);
+                self.write_error_on_board(format!("Error playing file: {}", err).as_str());
+            }
+            Ok(_) => {
+                info!("Playing file was ok");
+                self.set_state(format!("Playing {}", filename));
+            }
+        }
     }
 
     fn set_state(&self, state: String) {
         board::set_state(&self.board, state);
-        self.prompt.write_prompt()
     }
 
     fn print_help(&self) {

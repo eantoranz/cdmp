@@ -71,6 +71,7 @@ impl Board {
         print!("{}", terminal::save_cursor_position());
         self.state = state;
         // refresh state
+        print!("{}", terminal::move_cursor_up(1));
         print!("{}", self.state);
         print!("{}", terminal::restore_cursor_position());
         stdout().flush().unwrap();

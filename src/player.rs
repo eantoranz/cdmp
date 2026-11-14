@@ -5,20 +5,18 @@
  * Released as part of cdmp
  */
 use crate::player::PlayerCommand::*;
-use crate::ui::board;
-use crate::ui::board::Board;
 use log::debug;
 use rodio::MixerDeviceSink;
 use std::fs::File;
 use std::io::BufReader;
-use std::sync::mpsc::Sender;
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::mpsc;
+use std::sync::mpsc::{Receiver, Sender};
 use std::thread;
 
 pub enum PlayerCommand {
-    PlayFile(String),
-    Quit(),
-    Stop(), // stop playing sounds
+    PlayFile(String, Sender<Result<(), String>>),
+    Quit(Sender<Result<(), String>>),
+    Stop(Sender<Result<(), String>>), // stop playing sounds
 }
 
 pub struct Player {
@@ -27,7 +25,7 @@ pub struct Player {
 }
 
 impl Player {
-    pub fn new(board: Arc<Mutex<Board>>) -> Player {
+    pub fn new() -> Player {
         let (tx, rx) = mpsc::channel::<PlayerCommand>();
 
         let mut sink_handle =
@@ -40,43 +38,34 @@ impl Player {
                 match rx.recv() {
                     Ok(cmd) => {
                         match cmd {
-                            PlayFile(filename) => match File::open(filename.clone()) {
+                            PlayFile(filename, reply_to) => match File::open(filename.clone()) {
                                 Ok(file) => {
-                                    board::write(
-                                        &board,
-                                        format!("Playing file {}", filename.clone()).as_str(),
-                                    );
                                     let buffer = BufReader::new(file);
                                     player.skip_one();
                                     match rodio::Decoder::try_from(buffer) {
                                         Ok(decoder) => {
                                             player.append(decoder);
+                                            reply_to.send(Ok(())).unwrap();
                                         }
                                         Err(error) => {
-                                            board::write_error(
-                                                &board,
-                                                format!(
-                                                    "Error trying to play music file: {}",
-                                                    error
-                                                )
-                                                .as_str(),
-                                            );
+                                            reply_to.send(Err(format!("{}", error))).unwrap();
                                         }
                                     }
                                 }
                                 Err(error) => {
-                                    board::write_error(
-                                        &board,
-                                        format!("Error while reading file: {}", error).as_str(),
-                                    );
+                                    reply_to
+                                        .send(Err(format!("Error while reading file: {}", error)))
+                                        .unwrap();
                                 }
                             },
-                            Quit() => {
+                            Quit(reply_to) => {
                                 player.stop();
+                                reply_to.send(Ok(())).unwrap();
                                 break; // no more looping
                             }
-                            Stop() => {
+                            Stop(reply_to) => {
                                 player.stop();
+                                reply_to.send(Ok(())).unwrap();
                             }
                         }
                     }
@@ -95,22 +84,32 @@ impl Player {
         }
     }
 
-    fn send_command(&self, command: PlayerCommand) -> Result<(), String> {
+    fn send_command(
+        &self,
+        command: PlayerCommand,
+        rx: Receiver<Result<(), String>>,
+    ) -> Result<(), String> {
         match self.tx.send(command) {
-            Ok(_) => Ok(()),
+            Ok(_) => match rx.recv() {
+                Ok(_) => Ok(()),
+                Err(error) => Err(error.to_string()),
+            },
             Err(error) => Err(error.to_string()),
         }
     }
 
     pub fn play_file(&self, filename: String) -> Result<(), String> {
-        self.send_command(PlayFile(filename))
+        let (tx, rx) = mpsc::channel::<Result<(), String>>();
+        self.send_command(PlayFile(filename, tx), rx)
     }
 
     pub fn quit(&self) -> Result<(), String> {
-        self.send_command(Quit())
+        let (tx, rx) = mpsc::channel::<Result<(), String>>();
+        self.send_command(Quit(tx), rx)
     }
 
     pub fn stop(&self) -> Result<(), String> {
-        self.send_command(Stop())
+        let (tx, rx) = mpsc::channel::<Result<(), String>>();
+        self.send_command(Stop(tx), rx)
     }
 }
