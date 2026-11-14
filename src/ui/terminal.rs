@@ -6,6 +6,7 @@
  */
 use std::io;
 use std::os::fd::AsRawFd;
+use std::sync::{Arc, Mutex};
 
 pub fn setup() {
     //disable echoing
@@ -22,27 +23,30 @@ pub fn unset() {
     termios::tcsetattr(fd, termios::TCSANOW, &termios).unwrap();
 }
 
-pub fn delete_characters_to_the_right(characters: usize) -> String {
-    format!("\x1b[{}P", characters)
-}
+pub struct Terminal {}
 
-// this might come handy later
-pub fn move_cursor_up(lines: usize) -> String {
-    format!("\x1b[{}A", lines)
-}
+impl Terminal {
+    pub fn new() -> Arc<Mutex<Self>> {
+        Arc::new(Mutex::new(Terminal {}))
+    }
 
-pub fn clear_line_to_the_right() -> String {
-    "\x1b[0K".into()
-}
+    pub fn move_cursor_up(&self, lines: usize) -> String {
+        format!("\x1b[{}A", lines)
+    }
 
-pub fn goto_start_of_line() -> String {
-    "\r".into()
-}
+    pub fn clear_line_to_the_right(&self) -> String {
+        "\x1b[0K".to_string()
+    }
 
-pub fn save_cursor_position() -> String {
-    "\x1b7".into()
-}
+    pub fn goto_start_of_line(&self) -> String {
+        "\r".into()
+    }
 
-pub fn restore_cursor_position() -> String {
-    "\x1b8".into()
+    pub fn save_cursor_position(&self) -> String {
+        "\x1b7".to_string()
+    }
+
+    pub fn restore_cursor_position(&self) -> String {
+        "\x1b8".to_string()
+    }
 }

@@ -4,7 +4,7 @@
  *
  * Released as part of cdmp
  */
-use crate::ui::terminal;
+use crate::ui::terminal::Terminal;
 use std::io::{Write, stdout};
 
 /**
@@ -23,34 +23,38 @@ impl Board {
         }
     }
 
-    pub fn set_state(&mut self, state: String) {
-        print!("{}", terminal::save_cursor_position());
+    pub fn set_state(&mut self, state: String, terminal: &Terminal) {
+        print!("{}", terminal.save_cursor_position());
         self.state = state;
         // refresh state
-        print!("{}", terminal::move_cursor_up(1));
-        print!("{}", self.state);
-        print!("{}", terminal::restore_cursor_position());
+        print!(
+            "{}{}{}",
+            terminal.move_cursor_up(1),
+            terminal.goto_start_of_line(),
+            self.state
+        );
+        print!("{}", terminal.restore_cursor_position());
         stdout().flush().unwrap();
     }
 
-    fn write_raw(&self, message: &str) {
-        // go up one line (to state line)
-        print!("{}", terminal::move_cursor_up(1));
-        print!(
-            "{}{}{}\n",
-            terminal::goto_start_of_line(),
+    pub fn write_raw(&self, message: &str, terminal: &Terminal) {
+        println!(
+            "{}{}{}{}\n{}",
+            // go up one line (to state line)
+            terminal.move_cursor_up(1),
+            terminal.goto_start_of_line(),
             message,
-            terminal::clear_line_to_the_right()
+            terminal.clear_line_to_the_right(),
+            // there is a new line over here
+            self.state
         );
-        print!("{}\n", self.state);
-        stdout().flush().unwrap()
     }
 
-    pub fn write(&self, message: &str) -> () {
-        self.write_raw(message);
+    pub fn write(&self, message: &str, terminal: &Terminal) -> () {
+        self.write_raw(message, terminal);
     }
 
-    pub fn write_error(&self, message: &str) -> () {
-        self.write_raw(format!("error: {}", message).as_str());
+    pub fn write_error(&self, message: &str, terminal: &Terminal) -> () {
+        self.write_raw(format!("error: {}", message).as_str(), terminal);
     }
 }

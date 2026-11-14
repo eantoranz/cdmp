@@ -6,6 +6,7 @@
  * Released as part of cdmp
  */
 use env_logger::Env;
+use std::sync::{Arc, Mutex};
 
 mod args;
 mod modules;
@@ -16,6 +17,7 @@ use crate::args::Args;
 use crate::modules::{Module, RootModule};
 use crate::player::Player;
 use crate::ui::board::Board;
+use crate::ui::terminal::Terminal;
 use clap::Parser;
 use log::{debug, info};
 use ui::prompt::{Prompt, PromptEvent};
@@ -26,6 +28,7 @@ use ui::prompt::{Prompt, PromptEvent};
 struct CDMP {
     args: Args,
     current_modules: Vec<Box<dyn Module>>,
+    terminal: Arc<Mutex<Terminal>>,
     board: Board,
     prompt: Prompt,
     player: Player,
@@ -35,12 +38,14 @@ impl CDMP {
     fn new() -> CDMP {
         let args = Args::parse();
         let current_modules: Vec<Box<dyn Module>> = vec![RootModule::new()];
+        let terminal = Terminal::new();
         let board = Board::new();
         let prompt = Prompt::new();
         let player = Player::new();
         CDMP {
             args,
             current_modules,
+            terminal,
             board,
             prompt,
             player,
@@ -48,11 +53,12 @@ impl CDMP {
     }
 
     fn write_on_board(&self, message: &str) {
-        self.board.write(message)
+        self.board.write(message, &self.terminal.lock().unwrap())
     }
 
     fn write_error_on_board(&self, message: &str) {
-        self.board.write_error(message)
+        self.board
+            .write_error(message, &self.terminal.lock().unwrap())
     }
 
     fn run(&mut self) {
@@ -60,7 +66,7 @@ impl CDMP {
         self.write_on_board("Welcome to CDMP!");
         self.write_on_board("send '/help' if you need some help");
         info!("Running CDMP");
-        self.exec_modules()
+        self.exec_modules();
     }
 
     fn refresh_prompt_prefix(&mut self) {
@@ -68,11 +74,12 @@ impl CDMP {
         for module in self.current_modules[1..].iter() {
             prefix += format!("->{}", module.get_name()).as_str();
         }
-        self.prompt.set_prefix(prefix);
+        self.prompt
+            .set_prefix(prefix, &self.terminal.lock().unwrap());
     }
 
-    fn write_prompt(&mut self) {
-        self.prompt.write_prompt();
+    fn write_prompt(&self) {
+        self.prompt.write_prompt(&self.terminal.lock().unwrap());
     }
 
     /**
@@ -90,7 +97,7 @@ impl CDMP {
             // print the prompt
             self.write_prompt(); // this flushes already
 
-            let prompt_event = self.prompt.next_event();
+            let prompt_event = self.prompt.next_event(self.terminal.clone());
             match prompt_event {
                 PromptEvent::Error(err) => {
                     self.write_error_on_board(
@@ -102,7 +109,7 @@ impl CDMP {
                     // we should:
                     //- clean the current line (with prefix)
                     self.write_on_board(command.as_str());
-                    self.prompt.write_prompt();
+                    self.prompt.write_prompt(&self.terminal.lock().unwrap());
                     debug!("Command from prompt: {}", command);
                     let mut command_handled = false;
                     for module in self.current_modules.iter_mut().rev() {
@@ -181,10 +188,10 @@ impl CDMP {
     }
 
     fn set_state(&mut self, state: String) {
-        self.board.set_state(state);
+        self.board.set_state(state, &self.terminal.lock().unwrap());
     }
 
-    fn print_help(&mut self) {
+    fn print_help(&self) {
         self.write_on_board("/exit:            exit the current module");
         self.write_on_board("/help:            Print this help message");
         self.write_on_board("/play <filename>: Play a certain music file");
@@ -193,12 +200,16 @@ impl CDMP {
     }
 }
 
+fn setup_logger() {
+    env_logger::Builder::from_env(Env::default()).init();
+}
+
 /**
  * Read input from user until a command is specified
  */
 fn main() {
+    setup_logger();
     ui::terminal::setup();
-    env_logger::Builder::from_env(Env::default()).init();
     let mut cdmp = CDMP::new();
     cdmp.run();
     // if we are over here, we are done

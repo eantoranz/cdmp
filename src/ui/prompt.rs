@@ -4,10 +4,11 @@
  *
  * Released as part of cdmp
  */
-use crate::ui::terminal;
+use crate::ui::terminal::Terminal;
 use log::trace;
 use std::io;
 use std::io::{Read, Write, stdout};
+use std::sync::{Arc, Mutex};
 use text_buffer::Buffer;
 
 pub enum PromptEvent {
@@ -90,32 +91,21 @@ impl Prompt {
         Ok(final_char)
     }
 
-    fn set_history_index(&mut self, new_index: usize) -> Result<(), String> {
+    fn set_history_index(&mut self, new_index: usize, terminal: &Terminal) -> Result<(), String> {
         if new_index >= self.history.len() {
             return Err("Trying to set history index over the history length".to_string());
         }
-
-        let previous_length = self.history[self.history_index].as_str().chars().count();
-        let new_length = self.history[new_index].as_str().chars().count();
 
         // we can still move one item higher into history
         self.history_index = new_index;
 
         // replace the content of the prompt on stdout
         // go back and write new content
-        self.write_prompt(); // this already flushes
-        if new_length < previous_length {
-            // old buffer was longer than the new one
-            print!(
-                "{}",
-                terminal::delete_characters_to_the_right(previous_length - new_length)
-            );
-            stdout().flush().unwrap();
-        }
+        self.write_prompt(terminal); // this already flushes
         Ok(())
     }
 
-    pub fn next_event(&mut self) -> PromptEvent {
+    pub fn next_event(&mut self, terminal: Arc<Mutex<Terminal>>) -> PromptEvent {
         match self.read_char() {
             Err(err) => {
                 trace!("Error reading from stdin: {}", err);
@@ -138,7 +128,8 @@ impl Prompt {
                         let res = self.history[self.history_index].to_string();
                         self.history.insert(0, Buffer::new());
 
-                        self.set_history_index(0).unwrap();
+                        self.set_history_index(0, &terminal.lock().unwrap())
+                            .unwrap();
                         return PromptEvent::NewLine(res);
                     }
                     '\u{2190}' => {
@@ -147,7 +138,11 @@ impl Prompt {
                     '\u{2191}' => {
                         // UP
                         if self.history_index + 1 < self.history.len() {
-                            self.set_history_index(self.history_index + 1).unwrap();
+                            self.set_history_index(
+                                self.history_index + 1,
+                                &terminal.lock().unwrap(),
+                            )
+                            .unwrap();
                         }
                     }
                     '\u{2192}' => {
@@ -156,7 +151,11 @@ impl Prompt {
                     '\u{2193}' => {
                         // DOWN
                         if self.history_index > 0 {
-                            self.set_history_index(self.history_index - 1).unwrap();
+                            self.set_history_index(
+                                self.history_index - 1,
+                                &terminal.lock().unwrap(),
+                            )
+                            .unwrap();
                         }
                     }
                     // Other special characters? home/end
@@ -171,20 +170,22 @@ impl Prompt {
 
     /**
      * Need to write the prompt (i.e. the line has been cleaned, but it can happen because of other events)
+     *
+     * The cursor must already be at the prompt position
      */
-    pub fn write_prompt(&self) {
+    pub fn write_prompt(&self, terminal: &Terminal) {
         print!(
             "{}{}:{}{}",
-            terminal::goto_start_of_line(),
+            terminal.goto_start_of_line(),
             self.prefix,
             self.history[self.history_index],
-            terminal::clear_line_to_the_right()
+            terminal.clear_line_to_the_right()
         );
         stdout().flush().unwrap();
     }
 
-    pub fn set_prefix(&mut self, prefix: String) {
+    pub fn set_prefix(&mut self, prefix: String, terminal: &Terminal) {
         self.prefix = prefix;
-        self.write_prompt();
+        self.write_prompt(terminal);
     }
 }

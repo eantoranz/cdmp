@@ -6,4 +6,4 @@
  */
 pub mod board;
 pub mod prompt;
-pub(crate) mod terminal;
+pub mod terminal;
