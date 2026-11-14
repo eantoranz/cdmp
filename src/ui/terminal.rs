@@ -32,7 +32,7 @@ pub fn move_cursor_up(lines: usize) -> String {
 }
 
 pub fn clear_line_to_the_right() -> String {
-    "\x1b[K".into()
+    "\x1b[0K".into()
 }
 
 pub fn goto_start_of_line() -> String {

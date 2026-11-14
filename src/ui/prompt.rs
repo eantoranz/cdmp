@@ -24,7 +24,6 @@ pub struct Prompt {
 
 impl Prompt {
     pub fn new() -> Self {
-        terminal::setup();
         Prompt {
             history: vec![Buffer::new()],
             history_index: 0,
@@ -171,39 +170,21 @@ impl Prompt {
     }
 
     /**
-     * Need to write the prompt (the line has been cleaned)
+     * Need to write the prompt (i.e. the line has been cleaned, but it can happen because of other events)
      */
     pub fn write_prompt(&self) {
-        print!("\r{}:{}", self.prefix, self.history[self.history_index]);
-        print!("{}", terminal::clear_line_to_the_right());
+        print!(
+            "{}{}:{}{}",
+            terminal::goto_start_of_line(),
+            self.prefix,
+            self.history[self.history_index],
+            terminal::clear_line_to_the_right()
+        );
         stdout().flush().unwrap();
     }
 
-    fn get_current_item_content(&self) -> String {
-        self.history[self.history_index].to_string()
-    }
-
-    /**
-     * Delete so many characters to the right of the cursor
-     */
     pub fn set_prefix(&mut self, prefix: String) {
-        let prev_prefix_length = self.prefix.len();
-        let new_prefix_length = prefix.len();
-        print!("\r{}:{}", self.prefix, self.get_current_item_content());
-        if new_prefix_length < prev_prefix_length {
-            // clear so many characters to the right of the cursor
-            print!(
-                "{}",
-                terminal::delete_characters_to_the_right(prev_prefix_length - new_prefix_length)
-            );
-        }
         self.prefix = prefix;
-        stdout().flush().unwrap();
-    }
-}
-
-impl Drop for Prompt {
-    fn drop(&mut self) {
-        terminal::unset()
+        self.write_prompt();
     }
 }
