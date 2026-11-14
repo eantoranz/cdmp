@@ -175,9 +175,11 @@ impl Prompt {
      */
     pub fn write_prompt(&self, terminal: &Terminal) {
         print!(
-            "{}{}:{}{}",
+            "{}{}{}{}:{}{}",
             terminal.goto_start_of_line(),
+            terminal.color_green(),
             self.prefix,
+            terminal.reset_all_attributes(),
             self.history[self.history_index],
             terminal.clear_line_to_the_right()
         );

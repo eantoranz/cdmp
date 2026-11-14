@@ -4,6 +4,7 @@
  *
  * Released as part of cdmp
  */
+use std::collections::HashMap;
 
 pub trait Module {
     fn get_name(&self) -> &str;
@@ -13,7 +14,7 @@ pub trait Module {
      */
     fn exec_command(&mut self, command: String) -> bool;
 
-    fn print_help(&self);
+    fn get_help(&self) -> HashMap<&str, &str>;
 }
 
 /**
@@ -39,11 +40,13 @@ impl Module for RootModule {
     /**
      * Help for the root module, which (probably?) works for all modules
      */
-    fn print_help(&self) {
-        println!("/exit:             exit the current module");
-        println!("/help:            Print this help message");
-        println!("/play <filename>: Play a certain music file");
-        println!("/stop:            Stop playing music");
-        println!("/quit:            exit CDMP");
+    fn get_help(&self) -> HashMap<&str, &str> {
+        HashMap::from([
+            ("/exit", "Exit the current module"),
+            ("/help", "Print this help message"),
+            ("/play <filename>", "Play a certain music file"),
+            ("/stop", "Stop playing music"),
+            ("/quit", "Quit CDMP"),
+        ])
     }
 }

@@ -30,6 +30,20 @@ impl Terminal {
         Arc::new(Mutex::new(Terminal {}))
     }
 
+    pub fn color_green(&self) -> String {
+        // bold green
+        "\x1b[1;92m".into()
+    }
+
+    pub fn color_red(&self) -> String {
+        // bold red
+        "\x1b[1;91m".into()
+    }
+
+    pub fn reset_all_attributes(&self) -> String {
+        "\x1b[0m".into()
+    }
+
     pub fn move_cursor_up(&self, lines: usize) -> String {
         format!("\x1b[{}A", lines)
     }

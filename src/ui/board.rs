@@ -55,6 +55,15 @@ impl Board {
     }
 
     pub fn write_error(&self, message: &str, terminal: &Terminal) -> () {
-        self.write_raw(format!("error: {}", message).as_str(), terminal);
+        self.write_raw(
+            format!(
+                "{}{}{}",
+                terminal.color_red(),
+                message,
+                terminal.reset_all_attributes()
+            )
+            .as_str(),
+            terminal,
+        );
     }
 }

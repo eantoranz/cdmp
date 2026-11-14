@@ -63,8 +63,18 @@ impl CDMP {
 
     fn run(&mut self) {
         print!("{}", "\n".repeat(2)); // setting up "the board" space
-        self.write_on_board("Welcome to CDMP!");
-        self.write_on_board("send '/help' if you need some help");
+        let (green, reset_attributes) = {
+            let terminal = self.terminal.lock().unwrap();
+            (terminal.color_green(), terminal.reset_all_attributes())
+        };
+        self.write_on_board(format!("Welcome to {}CDMP{}!", green, reset_attributes).as_str());
+        self.write_on_board(
+            format!(
+                "Submitting {}'/help'{} is a good starting point.",
+                green, reset_attributes
+            )
+            .as_str(),
+        );
         info!("Running CDMP");
         self.exec_modules();
     }
@@ -109,7 +119,6 @@ impl CDMP {
                     // we should:
                     //- clean the current line (with prefix)
                     self.write_on_board(command.as_str());
-                    self.prompt.write_prompt(&self.terminal.lock().unwrap());
                     debug!("Command from prompt: {}", command);
                     let mut command_handled = false;
                     for module in self.current_modules.iter_mut().rev() {
@@ -148,13 +157,9 @@ impl CDMP {
                         } else if command == "/help" {
                             // we print the help of all the modules that are loaded at the moment
                             for module in self.current_modules.iter() {
-                                self.write_on_board(
-                                    format!("Module {} help: ", module.get_name()).as_str(),
-                                );
-                                module.print_help();
+                                self.print_module_help(module);
                                 self.write_on_board("");
                             }
-                            self.print_help();
                         } else if command == "/quit" {
                             break;
                         } else if command == "/exit" {
@@ -191,12 +196,36 @@ impl CDMP {
         self.board.set_state(state, &self.terminal.lock().unwrap());
     }
 
-    fn print_help(&self) {
-        self.write_on_board("/exit:            exit the current module");
-        self.write_on_board("/help:            Print this help message");
-        self.write_on_board("/play <filename>: Play a certain music file");
-        self.write_on_board("/stop:            Stop playing music");
-        self.write_on_board("/quit:            exit CDMP");
+    fn print_module_help(&self, module: &Box<dyn Module>) {
+        let (green, reset_attributes) = {
+            let terminal = self.terminal.lock().unwrap();
+            (terminal.color_green(), terminal.reset_all_attributes())
+        };
+        self.write_on_board(
+            format!(
+                "Module {}{}{} help: ",
+                green,
+                module.get_name(),
+                reset_attributes
+            )
+            .as_str(),
+        );
+        let help_map = module.get_help();
+        // what is the length of the longest key?
+        let max_key_length = help_map.keys().map(|key| key.len()).max().unwrap();
+        for (key, value) in help_map {
+            self.write_on_board(
+                format!(
+                    "{}{}{}:{}{}",
+                    green,
+                    key,
+                    reset_attributes,
+                    " ".repeat(max_key_length - key.len() + 1),
+                    value
+                )
+                .as_str(),
+            );
+        }
     }
 }
 
@@ -214,6 +243,6 @@ fn main() {
     cdmp.run();
     // if we are over here, we are done
     println!();
-    println!("Thanks for using cdmp");
+    println!("Thanks for using CDMP");
     ui::terminal::unset();
 }
