@@ -20,7 +20,7 @@ use crate::player::Player;
 use crate::ui::board::Board;
 use crate::ui::terminal::Terminal;
 use clap::Parser;
-use log::{debug, info};
+use log::{debug, error, info};
 use ui::prompt::{Prompt, PromptEvent};
 
 enum CdmpCommand {
@@ -209,7 +209,7 @@ impl CDMP {
                 self.quit();
                 Ok(())
             }
-            CdmpCommand::Stop() => self.player.stop(),
+            CdmpCommand::Stop() => self.player.stop().map(|_| self.set_state("Stopped".into())),
             CdmpCommand::PrintHelp() => {
                 self.print_help();
                 Ok(())
@@ -220,7 +220,7 @@ impl CDMP {
     fn play_file(&mut self, filename: String) {
         match self.player.play_file(filename.clone()) {
             Err(err) => {
-                info!("Playing file failed: {}", err);
+                error!("Playing file failed: {}", err);
                 self.write_error_on_board(format!("Error playing file: {}", err).as_str());
             }
             Ok(_) => {

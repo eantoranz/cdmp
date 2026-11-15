@@ -19,7 +19,7 @@ pub struct Board {
 impl Board {
     pub fn new() -> Board {
         Board {
-            state: "-".to_string(),
+            state: "Stopped".to_string(),
         }
     }
 
@@ -28,10 +28,11 @@ impl Board {
         self.state = state;
         // refresh state
         print!(
-            "{}{}{}",
+            "{}{}{}{}",
             terminal.move_cursor_up(1),
             terminal.goto_start_of_line(),
-            self.state
+            self.state,
+            terminal.clear_line_to_the_right(),
         );
         print!("{}", terminal.restore_cursor_position());
         stdout().flush().unwrap();
@@ -39,14 +40,15 @@ impl Board {
 
     pub fn write_raw(&self, message: &str, terminal: &Terminal) {
         println!(
-            "{}{}{}{}\n{}",
+            "{}{}{}{}\n{}{}",
             // go up one line (to state line)
             terminal.move_cursor_up(1),
             terminal.goto_start_of_line(),
             message,
             terminal.clear_line_to_the_right(),
             // there is a new line over here
-            self.state
+            self.state,
+            terminal.clear_line_to_the_right()
         );
     }
 

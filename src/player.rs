@@ -48,11 +48,13 @@ impl Player {
                                             reply_to.send(Ok(())).unwrap();
                                         }
                                         Err(error) => {
+                                            debug!("Error trying to play file: {}", error);
                                             reply_to.send(Err(format!("{}", error))).unwrap();
                                         }
                                     }
                                 }
                                 Err(error) => {
+                                    debug!("Error opening file: {}", error);
                                     reply_to
                                         .send(Err(format!("Error while reading file: {}", error)))
                                         .unwrap();
@@ -89,8 +91,9 @@ impl Player {
         command: PlayerCommand,
         rx: Receiver<Result<(), String>>,
     ) -> Result<(), String> {
-        match self.tx.send(command) {
-            Ok(_) => match rx.recv() {
+        let res = self.tx.send(command);
+        match res {
+            Ok(_) => match rx.recv().unwrap() {
                 Ok(_) => Ok(()),
                 Err(error) => Err(error.to_string()),
             },
