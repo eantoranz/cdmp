@@ -124,13 +124,38 @@ impl Prompt {
                         // TAB
                     }
                     '\u{a}' => {
-                        // enter
-                        let res = self.history[self.history_index].to_string();
-                        self.history.insert(0, Buffer::new());
-
+                        let orig_command = self.history[self.history_index].to_string();
+                        let trimmed_command = orig_command.trim().to_string();
+                        if trimmed_command.len() > 0 {
+                            if self.history.len() > 1 {
+                                // using the last item in history
+                                let trimmed_previous =
+                                    self.history[1].to_string().trim().to_string();
+                                if trimmed_previous != trimmed_command {
+                                    if self.history_index > 0 {
+                                        // insert a new item in history like the one we are using right now
+                                        self.history.insert(0, Buffer::new());
+                                        self.history[0].insert(trimmed_command.as_str());
+                                    }
+                                    self.history.insert(0, Buffer::new());
+                                } else {
+                                    /*
+                                     * reset the buffer of the _last_ line (if working on a line other
+                                     * than the last, then the last line is not even processed when hitting ENTER
+                                     */
+                                    let length = self.history[0].len();
+                                    self.history[0].delete_backwards(length);
+                                }
+                            } else {
+                                self.history.insert(0, Buffer::new());
+                            }
+                        } else {
+                            let length = self.history[0].len();
+                            self.history[0].delete_backwards(length);
+                        }
                         self.set_history_index(0, &terminal.lock().unwrap())
                             .unwrap();
-                        return PromptEvent::NewLine(res);
+                        return PromptEvent::NewLine(trimmed_command.into());
                     }
                     '\u{2190}' => {
                         // LEFT
