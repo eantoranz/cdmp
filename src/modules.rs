@@ -4,64 +4,22 @@
  *
  * Released as part of cdmp
  */
+pub mod root;
+
 use crate::CdmpCommand;
-use crate::CdmpCommand::{ExitModule, PlayFile, PrintHelp, Quit, Stop};
-use std::collections::HashMap;
+
+pub trait ModuleCommand {
+    fn get_keyword(&self) -> &str;
+
+    fn process_params(&self, params: Vec<String>) -> Result<CdmpCommand, String>;
+
+    fn get_help(&self) -> (&str, &str);
+}
 
 pub trait Module {
     fn get_name(&self) -> &str;
 
-    /**
-     * Exec a given command. It returns whether the command was processed by this module
-     */
-    fn exec_command(&self, pieces: &Vec<String>) -> Option<Result<CdmpCommand, &str>>;
+    fn get_commands(&self) -> Vec<Box<dyn ModuleCommand>>;
 
-    fn get_help(&self) -> HashMap<&str, &str>;
-}
-
-/**
- * Root module for the CDMP
- */
-pub struct RootModule {}
-
-impl RootModule {
-    pub fn new() -> Box<RootModule> {
-        Box::new(RootModule {})
-    }
-}
-
-impl Module for RootModule {
-    fn get_name(&self) -> &str {
-        "/"
-    }
-
-    fn exec_command(&self, pieces: &Vec<String>) -> Option<Result<CdmpCommand, &str>> {
-        match pieces[0].as_str() {
-            "/play" => {
-                if pieces.len() < 2 {
-                    Some(Err("You need to provide the filename to play"))
-                } else {
-                    Some(Ok(PlayFile(pieces[1].clone())))
-                }
-            }
-            "/stop" => Some(Ok(Stop())),
-            "/quit" => Some(Ok(Quit())),
-            "/help" => Some(Ok(PrintHelp())),
-            "/exit" => Some(Ok(ExitModule())),
-            _ => None,
-        }
-    }
-
-    /**
-     * Help for the root module, which (probably?) works for all modules
-     */
-    fn get_help(&self) -> HashMap<&str, &str> {
-        HashMap::from([
-            ("/exit", "Exit the current module"),
-            ("/help", "Print this help message"),
-            ("/play <filename>", "Play a certain music file"),
-            ("/stop", "Stop playing music"),
-            ("/quit", "Quit CDMP"),
-        ])
-    }
+    fn get_description(&self) -> &str;
 }

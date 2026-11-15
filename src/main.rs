@@ -14,7 +14,8 @@ mod player;
 mod ui;
 
 use crate::args::Args;
-use crate::modules::{Module, RootModule};
+use crate::modules::Module;
+use crate::modules::root::RootModule;
 use crate::player::Player;
 use crate::ui::board::Board;
 use crate::ui::terminal::Terminal;
@@ -145,17 +146,35 @@ impl CDMP {
                             if pieces.is_empty() {
                                 self.write_error_on_board("No command provided");
                             } else {
-                                let mut result: Option<Result<CdmpCommand, &str>> = None;
+                                let mut result: Option<Result<CdmpCommand, String>> = None;
+                                let action = pieces[0].clone();
+                                let params = pieces[1..].to_vec();
+                                debug!("Action: {}", action);
+                                debug!("Params: {}", params.join(","));
                                 for module in self.current_modules.iter().rev() {
-                                    result = module.exec_command(&pieces);
-                                    if !result.is_none() {
+                                    let module_commands = module.get_commands();
+                                    debug!(
+                                        "Commands from module {}: {}",
+                                        module.get_name(),
+                                        module_commands.len()
+                                    );
+                                    for module_command in module_commands {
+                                        debug!("Checking against {}", module_command.get_keyword());
+                                        if action == module_command.get_keyword() {
+                                            // gotta run this command
+                                            result =
+                                                Some(module_command.process_params(params.clone()));
+                                            break;
+                                        }
+                                    }
+                                    if result.is_some() {
                                         break;
                                     }
                                 }
                                 match result {
                                     Some(result) => match result {
                                         Ok(command) => self.process_command(command).unwrap(),
-                                        Err(error) => self.write_error_on_board(error),
+                                        Err(error) => self.write_error_on_board(error.as_str()),
                                     },
                                     None => {
                                         self.write_error_on_board(
@@ -230,25 +249,42 @@ impl CDMP {
         };
         self.write_on_board(
             format!(
-                "Module {}{}{} help: ",
+                "Module {}{}{} help: {}{}{}",
                 green,
                 module.get_name(),
+                reset_attributes,
+                green,
+                module.get_description(),
                 reset_attributes
             )
             .as_str(),
         );
-        let help_map = module.get_help();
-        // what is the length of the longest key?
-        let max_key_length = help_map.keys().map(|key| key.len()).max().unwrap();
-        for (key, value) in help_map {
+        let commands = module.get_commands();
+        let max_key_length = commands
+            .iter()
+            .map(|command| {
+                command.get_keyword().len()
+                    + match command.get_help().0.len() {
+                        0 => 0,
+                        other => 1 + other,
+                    }
+            })
+            .max()
+            .unwrap();
+        for command in commands {
+            let help = command.get_help();
+            let mut help_key = command.get_keyword().to_string();
+            if !help.0.is_empty() {
+                help_key = format!("{} {}", help_key, help.0).to_string()
+            };
             self.write_on_board(
                 format!(
                     "{}{}{}:{}{}",
                     green,
-                    key,
+                    help_key,
                     reset_attributes,
-                    " ".repeat(max_key_length - key.len() + 1),
-                    value
+                    " ".repeat(max_key_length - help_key.len() + 1),
+                    help.1
                 )
                 .as_str(),
             );
