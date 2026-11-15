@@ -4,6 +4,8 @@
  *
  * Released as part of cdmp
  */
+use crate::CdmpCommand;
+use crate::CdmpCommand::{ExitModule, PlayFile, PrintHelp, Quit, Stop};
 use std::collections::HashMap;
 
 pub trait Module {
@@ -12,7 +14,7 @@ pub trait Module {
     /**
      * Exec a given command. It returns whether the command was processed by this module
      */
-    fn exec_command(&mut self, command: String) -> bool;
+    fn exec_command(&self, pieces: &Vec<String>) -> Option<Result<CdmpCommand, &str>>;
 
     fn get_help(&self) -> HashMap<&str, &str>;
 }
@@ -33,8 +35,21 @@ impl Module for RootModule {
         "/"
     }
 
-    fn exec_command(&mut self, _command: String) -> bool {
-        false
+    fn exec_command(&self, pieces: &Vec<String>) -> Option<Result<CdmpCommand, &str>> {
+        match pieces[0].as_str() {
+            "/play" => {
+                if pieces.len() < 2 {
+                    Some(Err("You need to provide the filename to play"))
+                } else {
+                    Some(Ok(PlayFile(pieces[1].clone())))
+                }
+            }
+            "/stop" => Some(Ok(Stop())),
+            "/quit" => Some(Ok(Quit())),
+            "/help" => Some(Ok(PrintHelp())),
+            "/exit" => Some(Ok(ExitModule())),
+            _ => None,
+        }
     }
 
     /**

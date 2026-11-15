@@ -22,6 +22,15 @@ use clap::Parser;
 use log::{debug, info};
 use ui::prompt::{Prompt, PromptEvent};
 
+enum CdmpCommand {
+    _DoNothing(),
+    ExitModule(),
+    PlayFile(String),
+    PrintHelp(),
+    Quit(),
+    Stop(),
+}
+
 /**
  * When the app starts, it only has the Root module
  */
@@ -32,6 +41,7 @@ struct CDMP {
     board: Board,
     prompt: Prompt,
     player: Player,
+    quitting: bool,
 }
 
 impl CDMP {
@@ -49,7 +59,12 @@ impl CDMP {
             board,
             prompt,
             player,
+            quitting: false,
         }
+    }
+
+    fn quit(&mut self) {
+        self.quitting = true; // set it to be quitting
     }
 
     fn write_on_board(&self, message: &str) {
@@ -103,7 +118,7 @@ impl CDMP {
             .as_ref()
             .map(|file| file.display().to_string());
         filepath.map(|file| self.play_file(file));
-        while !self.current_modules.is_empty() {
+        while !self.quitting {
             // print the prompt
             self.write_prompt(); // this flushes already
 
@@ -120,63 +135,67 @@ impl CDMP {
                     //- clean the current line (with prefix)
                     self.write_on_board(command.as_str());
                     debug!("Command from prompt: {}", command);
-                    let mut command_handled = false;
-                    for module in self.current_modules.iter_mut().rev() {
-                        command_handled = module.exec_command(command.clone());
-                        if command_handled {
-                            continue;
+                    match shellwords::split(command.as_str()) {
+                        Err(e) => {
+                            self.write_error_on_board(
+                                format!("Error parsing command: {}", e).as_str(),
+                            );
                         }
-                    }
-                    if !command_handled {
-                        if command.starts_with("/play") {
-                            if command == "/play" {
-                                self.write_error_on_board(
-                                    "You need to provide the filename to play",
-                                );
+                        Ok(pieces) => {
+                            if pieces.is_empty() {
+                                self.write_error_on_board("No command provided");
                             } else {
-                                // the user wants to play a certain file
-                                let mut values = command.splitn(2, " ");
-                                values.next();
-                                match values.remainder() {
+                                let mut result: Option<Result<CdmpCommand, &str>> = None;
+                                for module in self.current_modules.iter().rev() {
+                                    result = module.exec_command(&pieces);
+                                    if !result.is_none() {
+                                        break;
+                                    }
+                                }
+                                match result {
+                                    Some(result) => match result {
+                                        Ok(command) => self.process_command(command).unwrap(),
+                                        Err(error) => self.write_error_on_board(error),
+                                    },
                                     None => {
                                         self.write_error_on_board(
-                                            "Did not provide a filename to play",
+                                            format!("Unknown command: {}", pieces[0]).as_str(),
                                         );
-                                    }
-                                    Some(filename) => {
-                                        self.play_file(filename.to_string());
+                                        self.write_error_on_board("Consider running '/help'");
                                     }
                                 }
                             }
-                            continue;
-                        } else if command.starts_with("/stop") {
-                            self.player.stop().unwrap();
-                            continue;
-                        } else if command == "/quit" {
-                            break;
-                        } else if command == "/help" {
-                            // we print the help of all the modules that are loaded at the moment
-                            for module in self.current_modules.iter() {
-                                self.print_module_help(module);
-                                self.write_on_board("");
-                            }
-                        } else if command == "/quit" {
-                            break;
-                        } else if command == "/exit" {
-                            // pop one module
-                            self.current_modules.pop();
-                            continue;
-                        } else {
-                            self.write_error_on_board(
-                                format!("Unknown command: {}", command).as_str(),
-                            );
-                            self.write_error_on_board("Consider running '/help'");
                         }
                     }
                 }
             }
         }
         self.player.quit().unwrap();
+    }
+
+    fn process_command(&mut self, command: CdmpCommand) -> Result<(), String> {
+        match command {
+            CdmpCommand::_DoNothing() => Ok(()),
+            CdmpCommand::ExitModule() => {
+                if self.current_modules.len() > 1 {
+                    self.current_modules.pop();
+                };
+                Ok(())
+            }
+            CdmpCommand::PlayFile(filepath) => {
+                self.play_file(filepath);
+                Ok(())
+            }
+            CdmpCommand::Quit() => {
+                self.quit();
+                Ok(())
+            }
+            CdmpCommand::Stop() => self.player.stop(),
+            CdmpCommand::PrintHelp() => {
+                self.print_help();
+                Ok(())
+            }
+        }
     }
 
     fn play_file(&mut self, filename: String) {
@@ -194,6 +213,14 @@ impl CDMP {
 
     fn set_state(&mut self, state: String) {
         self.board.set_state(state, &self.terminal.lock().unwrap());
+    }
+
+    fn print_help(&self) {
+        // we print the help of all the modules that are loaded at the moment
+        for module in self.current_modules.iter() {
+            self.print_module_help(module);
+            self.write_on_board("");
+        }
     }
 
     fn print_module_help(&self, module: &Box<dyn Module>) {
