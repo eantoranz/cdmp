@@ -7,6 +7,8 @@
  */
 use env_logger::Env;
 use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
 
 mod args;
 mod modules;
@@ -39,20 +41,20 @@ struct CDMP {
     args: Args,
     current_modules: Vec<Box<dyn Module>>,
     terminal: Arc<Mutex<Terminal>>,
-    board: Board,
+    board: Arc<Mutex<Board>>,
     prompt: Prompt,
-    player: Player,
-    quitting: bool,
+    player: Arc<Mutex<Player>>,
+    quitting: Arc<Mutex<bool>>,
 }
 
 impl CDMP {
     fn new() -> CDMP {
         let args = Args::parse();
         let current_modules: Vec<Box<dyn Module>> = vec![RootModule::new()];
+        let board = Arc::new(Mutex::new(Board::new())); // at this point we have not created the terminal yet
         let terminal = Terminal::new();
-        let board = Board::new();
         let prompt = Prompt::new();
-        let player = Player::new();
+        let player = Arc::new(Mutex::new(Player::new()));
         CDMP {
             args,
             current_modules,
@@ -60,25 +62,53 @@ impl CDMP {
             board,
             prompt,
             player,
-            quitting: false,
+            quitting: Arc::new(Mutex::new(false)),
         }
     }
 
     fn quit(&mut self) {
-        self.quitting = true; // set it to be quitting
+        info!("Quitting CDMP");
+        *self.quitting.lock().unwrap() = true; // set it to be quitting
     }
 
     fn write_on_board(&self, message: &str) {
-        self.board.write(message, &self.terminal.lock().unwrap())
+        let terminal = self.terminal.lock().unwrap();
+        self.board.lock().unwrap().write(message, &terminal)
     }
 
     fn write_error_on_board(&self, message: &str) {
-        self.board
-            .write_error(message, &self.terminal.lock().unwrap())
+        let terminal = self.terminal.lock().unwrap();
+        self.board.lock().unwrap().write_error(message, &terminal)
+    }
+
+    fn run_state_tracker(&self) {
+        let board = self.board.clone();
+        let player = self.player.clone();
+        let terminal = self.terminal.clone();
+        let quitting = self.quitting.clone();
+        thread::spawn(move || {
+            let mut last_state = "".to_string();
+            while !*quitting.lock().unwrap() {
+                match player.lock().unwrap().query_state() {
+                    Ok(state) => {
+                        if last_state != state {
+                            let locked_terminal = terminal.lock().unwrap();
+                            board
+                                .lock()
+                                .unwrap()
+                                .set_state(state.clone(), &locked_terminal);
+                            last_state = state;
+                        }
+                    }
+                    Err(_) => {}
+                }
+                thread::sleep(Duration::from_millis(200));
+            }
+            debug!("Stopped state tracker");
+        });
     }
 
     fn run(&mut self) {
-        print!("{}", "\n".repeat(2)); // setting up "the board" space
         let (green, reset_attributes) = {
             let terminal = self.terminal.lock().unwrap();
             (terminal.color_green(), terminal.reset_all_attributes())
@@ -92,6 +122,7 @@ impl CDMP {
             .as_str(),
         );
         info!("Running CDMP");
+        self.run_state_tracker();
         self.exec_modules();
     }
 
@@ -119,7 +150,7 @@ impl CDMP {
             .as_ref()
             .map(|file| file.display().to_string());
         filepath.map(|file| self.play_file(file));
-        while !self.quitting {
+        while !*self.quitting.lock().unwrap() {
             // print the prompt
             self.write_prompt(); // this flushes already
 
@@ -189,7 +220,7 @@ impl CDMP {
                 }
             }
         }
-        self.player.quit().unwrap();
+        self.player.lock().unwrap().quit().unwrap();
     }
 
     fn process_command(&mut self, command: CdmpCommand) -> Result<(), String> {
@@ -209,7 +240,15 @@ impl CDMP {
                 self.quit();
                 Ok(())
             }
-            CdmpCommand::Stop() => self.player.stop().map(|_| self.set_state("Stopped".into())),
+            CdmpCommand::Stop() => {
+                match self.player.lock().unwrap().stop() {
+                    Ok(_) => {}
+                    Err(err) => self.write_error_on_board(
+                        format!("Could not stop reproduction: {}", err).as_str(),
+                    ),
+                }
+                Ok(())
+            }
             CdmpCommand::PrintHelp() => {
                 self.print_help();
                 Ok(())
@@ -218,20 +257,16 @@ impl CDMP {
     }
 
     fn play_file(&mut self, filename: String) {
-        match self.player.play_file(filename.clone()) {
+        let res = self.player.lock().unwrap().play_file(filename.clone());
+        match res {
             Err(err) => {
                 error!("Playing file failed: {}", err);
                 self.write_error_on_board(format!("Error playing file: {}", err).as_str());
             }
             Ok(_) => {
-                info!("Playing file was ok");
-                self.set_state(format!("Playing {}", filename));
+                info!("Request to play file was ok");
             }
         }
-    }
-
-    fn set_state(&mut self, state: String) {
-        self.board.set_state(state, &self.terminal.lock().unwrap());
     }
 
     fn print_help(&self) {

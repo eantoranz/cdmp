@@ -18,6 +18,12 @@ pub struct Board {
 
 impl Board {
     pub fn new() -> Board {
+        /*
+         * setting up "the board" space, line before last is "state",
+         * the last line is the prompt. The space before them is where
+         * we will show messages.
+         */
+        print!("{}", "\n".repeat(2));
         Board {
             state: "Stopped".to_string(),
         }

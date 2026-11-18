@@ -9,14 +9,15 @@ use log::debug;
 use rodio::MixerDeviceSink;
 use std::fs::File;
 use std::io::BufReader;
-use std::sync::mpsc;
 use std::sync::mpsc::{Receiver, Sender};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 
 pub enum PlayerCommand {
     PlayFile(String, Sender<Result<(), String>>),
     Quit(Sender<Result<(), String>>),
     Stop(Sender<Result<(), String>>), // stop playing sounds
+    QueryState(Sender<Result<String, String>>),
 }
 
 pub struct Player {
@@ -32,6 +33,7 @@ impl Player {
             rodio::DeviceSinkBuilder::open_default_sink().expect("open default audio stream");
         sink_handle.log_on_drop(false);
         let player = rodio::Player::connect_new(&sink_handle.mixer());
+        let state = Arc::new(Mutex::new("Stopped".to_string()));
 
         thread::spawn(move || {
             loop {
@@ -46,6 +48,10 @@ impl Player {
                                         Ok(decoder) => {
                                             player.append(decoder);
                                             reply_to.send(Ok(())).unwrap();
+                                            state.lock().unwrap().replace_range(
+                                                ..,
+                                                format!("Playing {}", filename).as_str(),
+                                            );
                                         }
                                         Err(error) => {
                                             debug!("Error trying to play file: {}", error);
@@ -61,13 +67,20 @@ impl Player {
                                 }
                             },
                             Quit(reply_to) => {
+                                state.lock().unwrap().replace_range(.., "Quitting");
                                 player.stop();
                                 reply_to.send(Ok(())).unwrap();
                                 break; // no more looping
                             }
                             Stop(reply_to) => {
                                 player.stop();
+                                state.lock().unwrap().replace_range(.., "Stopped");
                                 reply_to.send(Ok(())).unwrap();
+                            }
+                            QueryState(reply_to) => {
+                                reply_to
+                                    .send(Ok(state.lock().unwrap().to_string()).clone())
+                                    .unwrap();
                             }
                         }
                     }
@@ -101,6 +114,21 @@ impl Player {
         }
     }
 
+    fn send_command_string(
+        &self,
+        command: PlayerCommand,
+        rx: Receiver<Result<String, String>>,
+    ) -> Result<String, String> {
+        let res = self.tx.send(command);
+        match res {
+            Ok(_) => match rx.recv().unwrap() {
+                Ok(result) => Ok(result),
+                Err(error) => Err(error.to_string()),
+            },
+            Err(error) => Err(error.to_string()),
+        }
+    }
+
     pub fn play_file(&self, filename: String) -> Result<(), String> {
         let (tx, rx) = mpsc::channel::<Result<(), String>>();
         self.send_command(PlayFile(filename, tx), rx)
@@ -114,5 +142,10 @@ impl Player {
     pub fn stop(&self) -> Result<(), String> {
         let (tx, rx) = mpsc::channel::<Result<(), String>>();
         self.send_command(Stop(tx), rx)
+    }
+
+    pub fn query_state(&self) -> Result<String, String> {
+        let (tx, rx) = mpsc::channel::<Result<String, String>>();
+        self.send_command_string(QueryState(tx), rx)
     }
 }
