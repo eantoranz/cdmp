@@ -5,10 +5,13 @@
  * Released as part of cdmp
  */
 use crate::player::PlayerCommand::*;
+use lofty::prelude::*;
+use lofty::probe::Probe;
 use log::debug;
 use rodio::MixerDeviceSink;
 use std::fs::File;
 use std::io::BufReader;
+use std::path::Path;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
@@ -23,6 +26,25 @@ pub enum PlayerCommand {
 pub struct Player {
     _sink_handle: MixerDeviceSink, // we keep this so that rodio playing does not fall apart
     tx: Sender<PlayerCommand>,
+}
+
+fn get_tags(path: &Path) -> Result<(String, String), String> {
+    match Probe::open(path) {
+        Ok(f) => match f.read() {
+            Ok(tagged_file) => match tagged_file
+                .primary_tag()
+                .or_else(|| tagged_file.first_tag())
+            {
+                Some(tag) => Ok((
+                    tag.artist().as_deref().unwrap_or("Unknown Artist").into(),
+                    tag.title().as_deref().unwrap_or("Unknown Title").into(),
+                )),
+                None => Ok(("Unknown Artist".into(), "Unknown Title".into())),
+            },
+            Err(e) => Err(e.to_string()),
+        },
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 impl Player {
@@ -42,16 +64,26 @@ impl Player {
                         match cmd {
                             PlayFile(filename, reply_to) => match File::open(filename.clone()) {
                                 Ok(file) => {
+                                    let tags = get_tags(Path::new(&filename));
                                     let buffer = BufReader::new(file);
                                     player.skip_one();
                                     match rodio::Decoder::try_from(buffer) {
                                         Ok(decoder) => {
+                                            let what_we_are_playing = match tags {
+                                                Ok(tags) => {
+                                                    format!(
+                                                        "Playing {} - {} ({})",
+                                                        tags.0, tags.1, filename
+                                                    )
+                                                }
+                                                Err(_) => format!("Playing {}", filename),
+                                            };
                                             player.append(decoder);
                                             reply_to.send(Ok(())).unwrap();
-                                            state.lock().unwrap().replace_range(
-                                                ..,
-                                                format!("Playing {}", filename).as_str(),
-                                            );
+                                            state
+                                                .lock()
+                                                .unwrap()
+                                                .replace_range(.., what_we_are_playing.as_str());
                                         }
                                         Err(error) => {
                                             debug!("Error trying to play file: {}", error);
