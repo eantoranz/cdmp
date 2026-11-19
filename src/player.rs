@@ -12,8 +12,8 @@ use rodio::MixerDeviceSink;
 use std::fs::File;
 use std::io::BufReader;
 use std::path::Path;
+use std::sync::mpsc;
 use std::sync::mpsc::{Receiver, Sender};
-use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 
 pub enum PlayerCommand {
@@ -55,9 +55,9 @@ impl Player {
             rodio::DeviceSinkBuilder::open_default_sink().expect("open default audio stream");
         sink_handle.log_on_drop(false);
         let player = rodio::Player::connect_new(&sink_handle.mixer());
-        let state = Arc::new(Mutex::new("Stopped".to_string()));
 
         thread::spawn(move || {
+            let mut state = "Stopped".to_string();
             loop {
                 match rx.recv() {
                     Ok(cmd) => {
@@ -76,14 +76,13 @@ impl Player {
                                                         tags.0, tags.1, filename
                                                     )
                                                 }
-                                                Err(_) => format!("Playing {}", filename),
+                                                Err(_) => {
+                                                    format!("Playing {}", filename)
+                                                }
                                             };
                                             player.append(decoder);
                                             reply_to.send(Ok(())).unwrap();
-                                            state
-                                                .lock()
-                                                .unwrap()
-                                                .replace_range(.., what_we_are_playing.as_str());
+                                            state = what_we_are_playing;
                                         }
                                         Err(error) => {
                                             debug!("Error trying to play file: {}", error);
@@ -99,20 +98,26 @@ impl Player {
                                 }
                             },
                             Quit(reply_to) => {
-                                state.lock().unwrap().replace_range(.., "Quitting");
                                 player.stop();
                                 reply_to.send(Ok(())).unwrap();
                                 break; // no more looping
                             }
                             Stop(reply_to) => {
                                 player.stop();
-                                state.lock().unwrap().replace_range(.., "Stopped");
+                                state = "Stopped".into();
                                 reply_to.send(Ok(())).unwrap();
                             }
                             QueryState(reply_to) => {
-                                reply_to
-                                    .send(Ok(state.lock().unwrap().to_string()).clone())
-                                    .unwrap();
+                                if state.starts_with("Playing ") {
+                                    let pos = player.get_pos().as_secs();
+                                    let min = pos / 60;
+                                    let sec = pos % 60;
+                                    reply_to
+                                        .send(Ok(format!("{} - {:02}:{:02}", state, min, sec)))
+                                        .unwrap();
+                                } else {
+                                    reply_to.send(Ok(state.clone())).unwrap();
+                                }
                             }
                         }
                     }
