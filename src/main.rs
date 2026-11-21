@@ -18,7 +18,7 @@ mod ui;
 use crate::args::Args;
 use crate::modules::Module;
 use crate::modules::root::RootModule;
-use crate::player::Player;
+use crate::player::{Player, PlayerState};
 use crate::ui::board::Board;
 use crate::ui::terminal::Terminal;
 use clap::Parser;
@@ -91,13 +91,17 @@ impl CDMP {
             while !*quitting.lock().unwrap() {
                 match player.lock().unwrap().query_state() {
                     Ok(state) => {
-                        if last_state != state {
+                        let current_state = match state {
+                            PlayerState::Playing(info) => info,
+                            PlayerState::Stopped => "Stopped".to_string(),
+                        };
+                        if last_state != current_state {
                             let locked_terminal = terminal.lock().unwrap();
                             board
                                 .lock()
                                 .unwrap()
-                                .set_state(state.clone(), &locked_terminal);
-                            last_state = state;
+                                .set_state(current_state.clone(), &locked_terminal);
+                            last_state = current_state;
                         }
                     }
                     Err(_) => {}

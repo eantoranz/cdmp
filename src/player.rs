@@ -5,22 +5,65 @@
  * Released as part of cdmp
  */
 use crate::player::PlayerCommand::*;
+use crate::player::PlayerState::{Playing, Stopped};
 use lofty::prelude::*;
 use lofty::probe::Probe;
 use log::debug;
 use rodio::MixerDeviceSink;
 use std::fs::File;
 use std::io::BufReader;
-use std::path::Path;
 use std::sync::mpsc;
 use std::sync::mpsc::{Receiver, Sender};
 use std::thread;
+
+pub enum PlayerState {
+    Playing(String),
+    Stopped,
+}
 
 pub enum PlayerCommand {
     PlayFile(String, Sender<Result<(), String>>),
     Quit(Sender<Result<(), String>>),
     Stop(Sender<Result<(), String>>), // stop playing sounds
-    QueryState(Sender<Result<String, String>>),
+    QueryState(Sender<Result<PlayerState, String>>),
+}
+
+struct Track {
+    artist: Option<String>,
+    title: Option<String>,
+    path: String,
+}
+
+impl Track {
+    fn new(path: String) -> Result<(Track, File), String> {
+        let file = File::open(path.clone()).or_else(|error| Err(error.to_string()))?;
+        let f = Probe::open(path.clone()).unwrap();
+        let tagged_file = f.read().or_else(|e| Err(e.to_string()))?;
+        let (artist, title) = match tagged_file
+            .primary_tag()
+            .or_else(|| tagged_file.first_tag())
+        {
+            Some(tag) => (
+                tag.artist()
+                    .as_deref()
+                    .map(|artist| Some(artist.into()))
+                    .flatten(),
+                tag.title()
+                    .as_deref()
+                    .map(|title| Some(title.into()))
+                    .flatten(),
+            ),
+            None => (None, None),
+        };
+        Ok((
+            Track {
+                artist,
+                title,
+                path,
+            },
+            file,
+        ))
+    }
 }
 
 pub struct Player {
@@ -28,19 +71,31 @@ pub struct Player {
     tx: Sender<PlayerCommand>,
 }
 
-fn get_tags(path: &Path) -> Result<(String, String), String> {
-    let f = Probe::open(path).or_else(|e| Err(e.to_string()))?;
-    let tagged_file = f.read().or_else(|e| Err(e.to_string()))?;
-    match tagged_file
-        .primary_tag()
-        .or_else(|| tagged_file.first_tag())
-    {
-        Some(tag) => Ok((
-            tag.artist().as_deref().unwrap_or("Unknown Artist").into(),
-            tag.title().as_deref().unwrap_or("Unknown Title").into(),
-        )),
-        None => Ok(("Unknown Artist".into(), "Unknown Title".into())),
-    }
+fn get_state(player: &rodio::Player, current_track: &Option<Track>) -> PlayerState {
+    current_track
+        .as_ref()
+        .map(|track| {
+            let pos = player.get_pos().as_secs();
+            let min = pos / 60;
+            let sec = pos % 60;
+
+            let time = format!("{:02}:{:02}", min, sec);
+
+            Playing(match (track.artist.clone(), track.title.clone()) {
+                (None, None) => {
+                    format!("Playing {} - {}", track.path.as_str(), time)
+                }
+                (_, _) => {
+                    let artist: String = track.artist.clone().unwrap_or("Unknown Artist".into());
+                    let title: String = track.title.clone().unwrap_or("Unknown Title".into());
+                    format!(
+                        "Playing {} - {} ({}) - ({})",
+                        artist, title, track.path, time
+                    )
+                }
+            })
+        })
+        .unwrap_or(Stopped)
 }
 
 impl Player {
@@ -53,32 +108,20 @@ impl Player {
         let player = rodio::Player::connect_new(&sink_handle.mixer());
 
         thread::spawn(move || {
-            let mut state = "Stopped".to_string();
+            let mut current_track = None;
             loop {
                 match rx.recv() {
                     Ok(cmd) => {
                         match cmd {
-                            PlayFile(filename, reply_to) => match File::open(filename.clone()) {
-                                Ok(file) => {
-                                    let tags = get_tags(Path::new(&filename));
+                            PlayFile(filename, reply_to) => match Track::new(filename) {
+                                Ok((track, file)) => {
                                     let buffer = BufReader::new(file);
-                                    player.skip_one();
+                                    player.skip_one(); // at the moment we use a single track so this stops playing so what we are playing can be replaced
                                     match rodio::Decoder::try_from(buffer) {
                                         Ok(decoder) => {
-                                            let what_we_are_playing = match tags {
-                                                Ok(tags) => {
-                                                    format!(
-                                                        "Playing {} - {} ({})",
-                                                        tags.0, tags.1, filename
-                                                    )
-                                                }
-                                                Err(_) => {
-                                                    format!("Playing {}", filename)
-                                                }
-                                            };
                                             player.append(decoder);
                                             reply_to.send(Ok(())).unwrap();
-                                            state = what_we_are_playing;
+                                            current_track = Some(track);
                                         }
                                         Err(error) => {
                                             debug!("Error trying to play file: {}", error);
@@ -99,21 +142,14 @@ impl Player {
                                 break; // no more looping
                             }
                             Stop(reply_to) => {
+                                current_track = None;
                                 player.stop();
-                                state = "Stopped".into();
                                 reply_to.send(Ok(())).unwrap();
                             }
                             QueryState(reply_to) => {
-                                if state.starts_with("Playing ") {
-                                    let pos = player.get_pos().as_secs();
-                                    let min = pos / 60;
-                                    let sec = pos % 60;
-                                    reply_to
-                                        .send(Ok(format!("{} - {:02}:{:02}", state, min, sec)))
-                                        .unwrap();
-                                } else {
-                                    reply_to.send(Ok(state.clone())).unwrap();
-                                }
+                                reply_to
+                                    .send(Ok(get_state(&player, &current_track)))
+                                    .unwrap();
                             }
                         }
                     }
@@ -132,20 +168,11 @@ impl Player {
         }
     }
 
-    fn send_command(
+    fn send_command<MessageType>(
         &self,
         command: PlayerCommand,
-        rx: Receiver<Result<(), String>>,
-    ) -> Result<(), String> {
-        self.tx.send(command).or_else(|error| Err(error.to_string()))?;
-        rx.recv().unwrap()
-    }
-
-    fn send_command_string(
-        &self,
-        command: PlayerCommand,
-        rx: Receiver<Result<String, String>>,
-    ) -> Result<String, String> {
+        rx: Receiver<Result<MessageType, String>>,
+    ) -> Result<MessageType, String> {
         self.tx
             .send(command)
             .or_else(|error| Err(error.to_string()))?;
@@ -167,8 +194,8 @@ impl Player {
         self.send_command(Stop(tx), rx)
     }
 
-    pub fn query_state(&self) -> Result<String, String> {
-        let (tx, rx) = mpsc::channel::<Result<String, String>>();
-        self.send_command_string(QueryState(tx), rx)
+    pub fn query_state(&self) -> Result<PlayerState, String> {
+        let (tx, rx) = mpsc::channel::<Result<PlayerState, String>>();
+        self.send_command(QueryState(tx), rx)
     }
 }
