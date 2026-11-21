@@ -26,9 +26,11 @@ use log::{debug, error, info};
 use ui::prompt::{Prompt, PromptEvent};
 
 enum CdmpCommand {
+    AddFile(String),
     _DoNothing(),
     ExitModule(),
-    PlayFile(String),
+    NextTrack(),
+    Play(),
     PrintHelp(),
     Quit(),
     Stop(),
@@ -153,7 +155,10 @@ impl CDMP {
             .file
             .as_ref()
             .map(|file| file.display().to_string());
-        filepath.map(|file| self.play_file(file));
+        filepath.map(|file| {
+            self.add_file(file).unwrap();
+            self.play().unwrap();
+        });
         while !*self.quitting.lock().unwrap() {
             // print the prompt
             self.write_prompt(); // this flushes already
@@ -232,6 +237,7 @@ impl CDMP {
 
     fn process_command(&mut self, command: CdmpCommand) -> Result<(), String> {
         match command {
+            CdmpCommand::AddFile(filepath) => self.add_file(filepath),
             CdmpCommand::_DoNothing() => Ok(()),
             CdmpCommand::ExitModule() => {
                 if self.current_modules.len() > 1 {
@@ -239,7 +245,8 @@ impl CDMP {
                 };
                 Ok(())
             }
-            CdmpCommand::PlayFile(filepath) => self.play_file(filepath),
+            CdmpCommand::NextTrack() => self.next_track(),
+            CdmpCommand::Play() => self.play(),
             CdmpCommand::Quit() => {
                 self.quit();
                 Ok(())
@@ -252,17 +259,47 @@ impl CDMP {
         }
     }
 
-    fn play_file(&mut self, filename: String) -> Result<(), String> {
+    fn add_file(&mut self, filename: String) -> Result<(), String> {
         self.player
             .lock()
             .unwrap()
-            .play_file(filename.clone())
+            .add_file(filename.clone())
             .map(|_| {
-                debug!("Request to play file was ok");
+                debug!("Request to add file was ok");
                 Ok(())
             })
             .or_else(|err| {
-                error!("Playing file failed: {}", err);
+                error!("Adding file failed: {}", err);
+                Err(err.to_string())
+            })?
+    }
+
+    fn play(&mut self) -> Result<(), String> {
+        self.player
+            .lock()
+            .unwrap()
+            .play()
+            .map(|_| {
+                debug!("Request to start playing was ok");
+                Ok(())
+            })
+            .or_else(|err| {
+                error!("Failed to start playing: {}", err);
+                Err(err.to_string())
+            })?
+    }
+
+    fn next_track(&mut self) -> Result<(), String> {
+        self.player
+            .lock()
+            .unwrap()
+            .next()
+            .map(|_| {
+                debug!("Request to play next track was ok");
+                Ok(())
+            })
+            .or_else(|err| {
+                error!("Failed to play next track failed: {}", err);
                 Err(err.to_string())
             })?
     }

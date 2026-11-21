@@ -6,10 +6,15 @@
  */
 
 use crate::CdmpCommand;
-use crate::CdmpCommand::{ExitModule, PlayFile, PrintHelp, Quit, Stop};
+use crate::CdmpCommand::{AddFile, ExitModule, NextTrack, Play, PrintHelp, Quit, Stop};
 use crate::modules::{Module, ModuleCommand};
 
-struct PlayFileCommand {}
+struct AddFileCommand {}
+
+struct NextTrackCommand {}
+
+struct PlayCommand {}
+
 struct StopCommand {}
 
 struct QuitCommand {}
@@ -18,21 +23,49 @@ struct HelpCommand {}
 
 struct ExitCommand {}
 
-impl ModuleCommand for PlayFileCommand {
+impl ModuleCommand for AddFileCommand {
     fn get_keyword(&self) -> &str {
-        "/play"
+        "/add"
     }
 
     fn process_params(&self, params: Vec<String>) -> Result<CdmpCommand, String> {
         if params.len() < 1 {
-            Err("You need to provide the filename to play".into())
+            Err("You need to provide the filename to add".into())
         } else {
-            Ok(PlayFile(params[0].to_string()))
+            Ok(AddFile(params[0].to_string()))
         }
     }
 
     fn get_help(&self) -> (&str, &str) {
-        ("<filename>", "Play a certain music file")
+        ("<filename>", "Add a certain music file to playlist")
+    }
+}
+
+impl ModuleCommand for PlayCommand {
+    fn get_keyword(&self) -> &str {
+        "/play"
+    }
+
+    fn process_params(&self, _params: Vec<String>) -> Result<CdmpCommand, String> {
+        Ok(Play())
+    }
+
+    fn get_help(&self) -> (&str, &str) {
+        ("", "Start playing")
+    }
+}
+
+impl ModuleCommand for NextTrackCommand {
+    fn get_keyword(&self) -> &str {
+        "/next"
+    }
+
+    fn process_params(&self, _params: Vec<String>) -> Result<CdmpCommand, String> {
+        Ok(NextTrack())
+    }
+
+    fn get_help(&self) -> (&str, &str) {
+        ("", "Play next track from the playlist")
     }
 }
 
@@ -110,7 +143,9 @@ impl Module for RootModule {
 
     fn get_commands(&self) -> Vec<Box<dyn ModuleCommand>> {
         vec![
-            Box::new(PlayFileCommand {}),
+            Box::new(AddFileCommand {}),
+            Box::new(NextTrackCommand {}),
+            Box::new(PlayCommand {}),
             Box::new(StopCommand {}),
             Box::new(QuitCommand {}),
             Box::new(HelpCommand {}),
