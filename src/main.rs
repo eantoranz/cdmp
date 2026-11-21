@@ -204,7 +204,10 @@ impl CDMP {
                                 }
                                 match result {
                                     Some(result) => match result {
-                                        Ok(command) => self.process_command(command).unwrap(),
+                                        Ok(command) => match self.process_command(command) {
+                                            Ok(_) => {}
+                                            Err(err) => self.write_error_on_board(err.as_str()),
+                                        },
                                         Err(error) => self.write_error_on_board(error.as_str()),
                                     },
                                     None => {
@@ -214,7 +217,7 @@ impl CDMP {
                                         self.write_error_on_board("Consider running '/help'");
                                     }
                                 }
-                            }
+                            };
                         }
                     }
                 }
@@ -232,23 +235,12 @@ impl CDMP {
                 };
                 Ok(())
             }
-            CdmpCommand::PlayFile(filepath) => {
-                self.play_file(filepath);
-                Ok(())
-            }
+            CdmpCommand::PlayFile(filepath) => self.play_file(filepath),
             CdmpCommand::Quit() => {
                 self.quit();
                 Ok(())
             }
-            CdmpCommand::Stop() => {
-                match self.player.lock().unwrap().stop() {
-                    Ok(_) => {}
-                    Err(err) => self.write_error_on_board(
-                        format!("Could not stop reproduction: {}", err).as_str(),
-                    ),
-                }
-                Ok(())
-            }
+            CdmpCommand::Stop() => self.player.lock().unwrap().stop(),
             CdmpCommand::PrintHelp() => {
                 self.print_help();
                 Ok(())
@@ -256,17 +248,19 @@ impl CDMP {
         }
     }
 
-    fn play_file(&mut self, filename: String) {
-        let res = self.player.lock().unwrap().play_file(filename.clone());
-        match res {
-            Err(err) => {
+    fn play_file(&mut self, filename: String) -> Result<(), String> {
+        self.player
+            .lock()
+            .unwrap()
+            .play_file(filename.clone())
+            .map(|_| {
+                debug!("Request to play file was ok");
+                Ok(())
+            })
+            .or_else(|err| {
                 error!("Playing file failed: {}", err);
-                self.write_error_on_board(format!("Error playing file: {}", err).as_str());
-            }
-            Ok(_) => {
-                info!("Request to play file was ok");
-            }
-        }
+                Err(err.to_string())
+            })?
     }
 
     fn print_help(&self) {

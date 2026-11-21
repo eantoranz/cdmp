@@ -29,21 +29,17 @@ pub struct Player {
 }
 
 fn get_tags(path: &Path) -> Result<(String, String), String> {
-    match Probe::open(path) {
-        Ok(f) => match f.read() {
-            Ok(tagged_file) => match tagged_file
-                .primary_tag()
-                .or_else(|| tagged_file.first_tag())
-            {
-                Some(tag) => Ok((
-                    tag.artist().as_deref().unwrap_or("Unknown Artist").into(),
-                    tag.title().as_deref().unwrap_or("Unknown Title").into(),
-                )),
-                None => Ok(("Unknown Artist".into(), "Unknown Title".into())),
-            },
-            Err(e) => Err(e.to_string()),
-        },
-        Err(e) => Err(e.to_string()),
+    let f = Probe::open(path).or_else(|e| Err(e.to_string()))?;
+    let tagged_file = f.read().or_else(|e| Err(e.to_string()))?;
+    match tagged_file
+        .primary_tag()
+        .or_else(|| tagged_file.first_tag())
+    {
+        Some(tag) => Ok((
+            tag.artist().as_deref().unwrap_or("Unknown Artist").into(),
+            tag.title().as_deref().unwrap_or("Unknown Title").into(),
+        )),
+        None => Ok(("Unknown Artist".into(), "Unknown Title".into())),
     }
 }
 
@@ -141,14 +137,8 @@ impl Player {
         command: PlayerCommand,
         rx: Receiver<Result<(), String>>,
     ) -> Result<(), String> {
-        let res = self.tx.send(command);
-        match res {
-            Ok(_) => match rx.recv().unwrap() {
-                Ok(_) => Ok(()),
-                Err(error) => Err(error.to_string()),
-            },
-            Err(error) => Err(error.to_string()),
-        }
+        self.tx.send(command).or_else(|error| Err(error.to_string()))?;
+        rx.recv().unwrap()
     }
 
     fn send_command_string(
@@ -156,14 +146,10 @@ impl Player {
         command: PlayerCommand,
         rx: Receiver<Result<String, String>>,
     ) -> Result<String, String> {
-        let res = self.tx.send(command);
-        match res {
-            Ok(_) => match rx.recv().unwrap() {
-                Ok(result) => Ok(result),
-                Err(error) => Err(error.to_string()),
-            },
-            Err(error) => Err(error.to_string()),
-        }
+        self.tx
+            .send(command)
+            .or_else(|error| Err(error.to_string()))?;
+        rx.recv().unwrap()
     }
 
     pub fn play_file(&self, filename: String) -> Result<(), String> {
