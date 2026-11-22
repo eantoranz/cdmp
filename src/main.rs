@@ -1,11 +1,12 @@
 #![feature(str_split_remainder)]
 /*
- * Copyright 2026 Edmundo Carmona Antoranz
+ * Copyright (c) 2026 Edmundo Carmona Antoranz
  * Released under the terms of GPLv3
  *
  * Released as part of cdmp
  */
 use env_logger::Env;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -43,7 +44,7 @@ enum CdmpCommand {
  */
 struct CDMP {
     args: Args,
-    current_modules: Vec<Box<dyn Module>>,
+    current_modules: Vec<Rc<dyn Module>>,
     terminal: Arc<Mutex<Terminal>>,
     board: Arc<Mutex<Board>>,
     prompt: Prompt,
@@ -54,7 +55,7 @@ struct CDMP {
 impl CDMP {
     fn new() -> CDMP {
         let args = Args::parse();
-        let current_modules: Vec<Box<dyn Module>> = vec![RootModule::new()];
+        let current_modules: Vec<Rc<dyn Module>> = vec![RootModule::new()];
         let board = Arc::new(Mutex::new(Board::new())); // at this point we have not created the terminal yet
         let terminal = Terminal::new();
         let prompt = Prompt::new();
@@ -137,7 +138,7 @@ impl CDMP {
     fn refresh_prompt_prefix(&mut self) {
         let mut prefix = "".into();
         for module in self.current_modules.iter() {
-            prefix += format!("/{}", module.get_name()).as_str();
+            prefix += format!("{}/", module.get_name()).as_str();
         }
         self.prompt
             .set_prefix(prefix, &self.terminal.lock().unwrap());
@@ -191,6 +192,7 @@ impl CDMP {
                                 let params = pieces[1..].to_vec();
                                 debug!("Action: {}", action);
                                 debug!("Params: {}", params.join(","));
+                                // try module commands first
                                 for module in self.current_modules.iter().rev() {
                                     let module_commands = module.get_commands();
                                     debug!(
@@ -220,10 +222,27 @@ impl CDMP {
                                         Err(error) => self.write_error_on_board(error.as_str()),
                                     },
                                     None => {
-                                        self.write_error_on_board(
-                                            format!("Unknown command: {}", pieces[0]).as_str(),
-                                        );
-                                        self.write_error_on_board("Consider running '/help'");
+                                        // does a module match?
+                                        let children_modules =
+                                            self.current_modules.last().unwrap().get_children();
+                                        match children_modules
+                                            .iter()
+                                            .find(|module| module.get_name() == action)
+                                        {
+                                            Some(selected_module) => {
+                                                self.current_modules.push(selected_module.clone());
+                                                self.refresh_prompt_prefix();
+                                            }
+                                            None => {
+                                                self.write_error_on_board(
+                                                    format!("Unknown command: {}", pieces[0])
+                                                        .as_str(),
+                                                );
+                                                self.write_error_on_board(
+                                                    "Consider running 'help'",
+                                                );
+                                            }
+                                        }
                                     }
                                 }
                             };
@@ -239,25 +258,17 @@ impl CDMP {
         match command {
             CdmpCommand::AddFile(filepath) => self.player.lock().unwrap().add_file(filepath),
             CdmpCommand::_DoNothing() => Ok(()),
-            CdmpCommand::ExitModule() => {
-                if self.current_modules.len() > 1 {
-                    self.current_modules.pop();
-                };
-                Ok(())
-            }
+            CdmpCommand::ExitModule() => Ok(if self.current_modules.len() > 1 {
+                self.current_modules.pop();
+                self.refresh_prompt_prefix()
+            }),
             CdmpCommand::NextTrack() => self.player.lock().unwrap().next(),
             CdmpCommand::Pause() => self.player.lock().unwrap().pause(),
             CdmpCommand::Play() => self.player.lock().unwrap().play(),
             CdmpCommand::PreviousTrack() => self.player.lock().unwrap().prev(),
-            CdmpCommand::Quit() => {
-                self.quit();
-                Ok(())
-            }
+            CdmpCommand::Quit() => Ok(self.quit()),
             CdmpCommand::Stop() => self.player.lock().unwrap().stop(),
-            CdmpCommand::PrintHelp() => {
-                self.print_help();
-                Ok(())
-            }
+            CdmpCommand::PrintHelp() => Ok(self.print_help()),
         }
     }
 
@@ -267,9 +278,28 @@ impl CDMP {
             self.print_module_help(module);
             self.write_on_board("");
         }
+        let children_modules = self.current_modules.last().unwrap().get_children();
+        self.write_on_board("Available children modules:");
+        let (green, reset_attributes) = {
+            let terminal = self.terminal.lock().unwrap();
+            (terminal.color_green(), terminal.reset_all_attributes())
+        };
+        for child in children_modules {
+            self.write_on_board(
+                format!(
+                    "{}{}{} {}",
+                    green,
+                    child.get_name(),
+                    reset_attributes,
+                    child.get_description()
+                )
+                .as_str(),
+            );
+        }
+        self.write_on_board("");
     }
 
-    fn print_module_help(&self, module: &Box<dyn Module>) {
+    fn print_module_help(&self, module: &Rc<dyn Module>) {
         let (green, reset_attributes) = {
             let terminal = self.terminal.lock().unwrap();
             (terminal.color_green(), terminal.reset_all_attributes())
@@ -298,6 +328,7 @@ impl CDMP {
                     }
             })
             .max()
+            .or(Some(0))
             .unwrap();
         for command in commands {
             let help = command.get_help();
@@ -307,7 +338,7 @@ impl CDMP {
             };
             self.write_on_board(
                 format!(
-                    "{}{}{}:{}{}",
+                    "{}{}{}{}{}",
                     green,
                     help_key,
                     reset_attributes,

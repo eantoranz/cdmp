@@ -1,12 +1,14 @@
 /*
- * Copyright 2026 Edmundo Carmona Antoranz
+ * Copyright (c) 2026 Edmundo Carmona Antoranz
  * Released under the terms of GPLv3
  *
  * Released as part of cdmp
  */
+mod playlist;
 pub mod root;
 
 use crate::CdmpCommand;
+use std::rc::Rc;
 
 pub trait ModuleCommand {
     fn get_keyword(&self) -> &str;
@@ -19,7 +21,9 @@ pub trait ModuleCommand {
 pub trait Module {
     fn get_name(&self) -> &str;
 
-    fn get_commands(&self) -> Vec<Box<dyn ModuleCommand>>;
+    fn get_commands(&self) -> Vec<Rc<dyn ModuleCommand>>;
 
     fn get_description(&self) -> &str;
+
+    fn get_children(&self) -> Vec<Rc<dyn Module>>;
 }

@@ -1,5 +1,5 @@
 /*
- * Copyright 2026 Edmundo Carmona Antoranz
+ * Copyright (c) 2026 Edmundo Carmona Antoranz
  * Released under the terms of GPLv3
  *
  * Released as part of cdmp
@@ -289,10 +289,7 @@ impl Player {
                                 reply_to
                                     .send(Ok(get_state(
                                         &player,
-                                        playlist
-                                            .iter()
-                                            .filter(|track| track.track_id == active_id)
-                                            .next(),
+                                        playlist.iter().find(|track| track.track_id == active_id),
                                     )))
                                     .unwrap();
                             }

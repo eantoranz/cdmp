@@ -1,15 +1,16 @@
 /*
- * Copyright 2026 Edmundo Carmona Antoranz
+ * Copyright (c) 2026 Edmundo Carmona Antoranz
  * Released under the terms of GPLv3
  *
  * Released as part of cdmp
  */
-
 use crate::CdmpCommand;
 use crate::CdmpCommand::{
     AddFile, ExitModule, NextTrack, Pause, Play, PreviousTrack, PrintHelp, Quit, Stop,
 };
+use crate::modules::playlist::Playlist;
 use crate::modules::{Module, ModuleCommand};
+use std::rc::Rc;
 
 struct AddFileCommand {}
 
@@ -165,8 +166,8 @@ impl ModuleCommand for ExitCommand {
 pub struct RootModule {}
 
 impl RootModule {
-    pub fn new() -> Box<RootModule> {
-        Box::new(RootModule {})
+    pub fn new() -> Rc<RootModule> {
+        Rc::new(RootModule {})
     }
 }
 
@@ -175,17 +176,17 @@ impl Module for RootModule {
         ""
     }
 
-    fn get_commands(&self) -> Vec<Box<dyn ModuleCommand>> {
+    fn get_commands(&self) -> Vec<Rc<dyn ModuleCommand>> {
         vec![
-            Box::new(AddFileCommand {}),
-            Box::new(NextTrackCommand {}),
-            Box::new(PlayCommand {}),
-            Box::new(PauseCommand {}),
-            Box::new(PreviousTrackCommand {}),
-            Box::new(StopCommand {}),
-            Box::new(QuitCommand {}),
-            Box::new(HelpCommand {}),
-            Box::new(ExitCommand {}),
+            Rc::new(AddFileCommand {}),
+            Rc::new(NextTrackCommand {}),
+            Rc::new(PlayCommand {}),
+            Rc::new(PauseCommand {}),
+            Rc::new(PreviousTrackCommand {}),
+            Rc::new(StopCommand {}),
+            Rc::new(QuitCommand {}),
+            Rc::new(HelpCommand {}),
+            Rc::new(ExitCommand {}),
         ]
     }
 
@@ -194,5 +195,9 @@ impl Module for RootModule {
      */
     fn get_description(&self) -> &str {
         "Root module"
+    }
+
+    fn get_children(&self) -> Vec<Rc<dyn Module>> {
+        vec![Playlist::new()]
     }
 }
