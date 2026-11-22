@@ -31,6 +31,7 @@ enum CdmpCommand {
     ExitModule(),
     NextTrack(),
     Play(),
+    PreviousTrack(),
     PrintHelp(),
     Quit(),
     Stop(),
@@ -172,8 +173,6 @@ impl CDMP {
                 }
                 PromptEvent::KeyPressed(_s, _c) => self.write_prompt(),
                 PromptEvent::NewLine(command) => {
-                    // we should:
-                    //- clean the current line (with prefix)
                     self.write_on_board(command.as_str());
                     debug!("Command from prompt: {}", command);
                     match shellwords::split(command.as_str()) {
@@ -247,6 +246,7 @@ impl CDMP {
             }
             CdmpCommand::NextTrack() => self.next_track(),
             CdmpCommand::Play() => self.play(),
+            CdmpCommand::PreviousTrack() => self.previous_track(),
             CdmpCommand::Quit() => {
                 self.quit();
                 Ok(())
@@ -300,6 +300,21 @@ impl CDMP {
             })
             .or_else(|err| {
                 error!("Failed to play next track failed: {}", err);
+                Err(err.to_string())
+            })?
+    }
+
+    fn previous_track(&mut self) -> Result<(), String> {
+        self.player
+            .lock()
+            .unwrap()
+            .prev()
+            .map(|_| {
+                debug!("Request to play previous track was ok");
+                Ok(())
+            })
+            .or_else(|err| {
+                error!("Failed to play previous track failed: {}", err);
                 Err(err.to_string())
             })?
     }

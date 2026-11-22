@@ -27,6 +27,7 @@ pub enum PlayerCommand {
     AddFileToPlaylist(String, Sender<Result<(), String>>),
     Next(Sender<Result<(), String>>),
     Play(Sender<Result<(), String>>), // start/resume playing
+    Prev(Sender<Result<(), String>>),
     QueryState(Sender<Result<PlayerState, String>>),
     Quit(Sender<Result<(), String>>),
     Stop(Sender<Result<(), String>>), // stop playing sounds
@@ -163,6 +164,21 @@ fn new_track(
     track_id: usize,
     current_track: Arc<AtomicUsize>,
 ) -> Result<(impl Source + Send + 'static, CdmpTrackInfo), String> {
+    match get_source(filename.clone(), track_id, current_track) {
+        Ok(source) => {
+            let track_info = CdmpTrackInfo::new(filename, track_id);
+
+            Ok((source, track_info))
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+fn get_source(
+    filename: String,
+    track_id: usize,
+    current_track: Arc<AtomicUsize>,
+) -> Result<impl Source + Send + 'static, String> {
     match File::open(filename.clone()) {
         Ok(file) => {
             // rodio decoder
@@ -170,10 +186,7 @@ fn new_track(
             match rodio::Decoder::try_from(reader) {
                 Ok(rodio_decoder) => {
                     let source = CdmpSource::new(rodio_decoder, track_id, current_track.clone());
-
-                    let track_info = CdmpTrackInfo::new(filename, track_id);
-
-                    Ok((source, track_info))
+                    Ok(source)
                 }
                 Err(e) => Err(e.to_string()),
             }
@@ -213,6 +226,51 @@ impl Player {
                             }
                             Next(reply_to) => {
                                 player.skip_one();
+                                reply_to.send(Ok(())).unwrap();
+                            }
+                            Prev(reply_to) => {
+                                // rodio does not provide a mechanism to go back so let's clear and insert the tracks from the previous one
+                                let is_paused = player.is_paused();
+                                let current_track_id = current_track.load(Ordering::Acquire);
+                                if current_track_id != 0 {
+                                    // some track is currently been played... let's find its index
+                                    let mut i: usize = 0;
+                                    let mut found = false;
+                                    while i < playlist.len() {
+                                        if playlist[i].track_id == current_track_id {
+                                            found = true;
+                                            break;
+                                        }
+                                        i += 1;
+                                    }
+                                    if found && i > 0 {
+                                        // found the track
+                                        player.clear();
+                                        // we need to create the sources from the files again
+                                        let mut started = false;
+                                        for track in playlist[i - 1..].iter() {
+                                            match get_source(
+                                                track.filename.clone(),
+                                                track.track_id,
+                                                current_track.clone(),
+                                            ) {
+                                                Ok(source) => {
+                                                    player.append(source);
+                                                    if !started && !is_paused {
+                                                        player.play();
+                                                        started = true;
+                                                    }
+                                                }
+                                                Err(error) => {
+                                                    debug!(
+                                                        "Error placing source on the player: {}",
+                                                        error
+                                                    );
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 reply_to.send(Ok(())).unwrap();
                             }
                             Play(reply_to) => {
@@ -283,6 +341,11 @@ impl Player {
     pub fn next(&self) -> Result<(), String> {
         let (tx, rx) = mpsc::channel::<Result<(), String>>();
         self.send_command(Next(tx), rx)
+    }
+
+    pub fn prev(&self) -> Result<(), String> {
+        let (tx, rx) = mpsc::channel::<Result<(), String>>();
+        self.send_command(Prev(tx), rx)
     }
 
     pub fn quit(&self) -> Result<(), String> {

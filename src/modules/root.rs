@@ -6,7 +6,9 @@
  */
 
 use crate::CdmpCommand;
-use crate::CdmpCommand::{AddFile, ExitModule, NextTrack, Play, PrintHelp, Quit, Stop};
+use crate::CdmpCommand::{
+    AddFile, ExitModule, NextTrack, Play, PreviousTrack, PrintHelp, Quit, Stop,
+};
 use crate::modules::{Module, ModuleCommand};
 
 struct AddFileCommand {}
@@ -14,6 +16,8 @@ struct AddFileCommand {}
 struct NextTrackCommand {}
 
 struct PlayCommand {}
+
+struct PreviousTrackCommand {}
 
 struct StopCommand {}
 
@@ -66,6 +70,20 @@ impl ModuleCommand for NextTrackCommand {
 
     fn get_help(&self) -> (&str, &str) {
         ("", "Play next track from the playlist")
+    }
+}
+
+impl ModuleCommand for PreviousTrackCommand {
+    fn get_keyword(&self) -> &str {
+        "/prev"
+    }
+
+    fn process_params(&self, _params: Vec<String>) -> Result<CdmpCommand, String> {
+        Ok(PreviousTrack())
+    }
+
+    fn get_help(&self) -> (&str, &str) {
+        ("", "Play previous track from the playlist")
     }
 }
 
@@ -146,6 +164,7 @@ impl Module for RootModule {
             Box::new(AddFileCommand {}),
             Box::new(NextTrackCommand {}),
             Box::new(PlayCommand {}),
+            Box::new(PreviousTrackCommand {}),
             Box::new(StopCommand {}),
             Box::new(QuitCommand {}),
             Box::new(HelpCommand {}),
