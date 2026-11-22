@@ -27,6 +27,7 @@ pub enum PlayerCommand {
     AddFileToPlaylist(String, Sender<Result<(), String>>),
     Next(Sender<Result<(), String>>),
     Play(Sender<Result<(), String>>), // start/resume playing
+    Pause(Sender<Result<(), String>>),
     Prev(Sender<Result<(), String>>),
     QueryState(Sender<Result<PlayerState, String>>),
     Quit(Sender<Result<(), String>>),
@@ -277,6 +278,10 @@ impl Player {
                                 player.play();
                                 reply_to.send(Ok(())).unwrap();
                             }
+                            Pause(reply_to) => {
+                                player.pause();
+                                reply_to.send(Ok(())).unwrap();
+                            }
                             QueryState(reply_to) => {
                                 // get current track
                                 let active_id = current_track.load(Ordering::Acquire);
@@ -336,6 +341,11 @@ impl Player {
     pub fn play(&self) -> Result<(), String> {
         let (tx, rx) = mpsc::channel::<Result<(), String>>();
         self.send_command(Play(tx), rx)
+    }
+
+    pub fn pause(&self) -> Result<(), String> {
+        let (tx, rx) = mpsc::channel::<Result<(), String>>();
+        self.send_command(Pause(tx), rx)
     }
 
     pub fn next(&self) -> Result<(), String> {

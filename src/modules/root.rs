@@ -7,7 +7,7 @@
 
 use crate::CdmpCommand;
 use crate::CdmpCommand::{
-    AddFile, ExitModule, NextTrack, Play, PreviousTrack, PrintHelp, Quit, Stop,
+    AddFile, ExitModule, NextTrack, Pause, Play, PreviousTrack, PrintHelp, Quit, Stop,
 };
 use crate::modules::{Module, ModuleCommand};
 
@@ -16,6 +16,8 @@ struct AddFileCommand {}
 struct NextTrackCommand {}
 
 struct PlayCommand {}
+
+struct PauseCommand {}
 
 struct PreviousTrackCommand {}
 
@@ -56,6 +58,20 @@ impl ModuleCommand for PlayCommand {
 
     fn get_help(&self) -> (&str, &str) {
         ("", "Start playing")
+    }
+}
+
+impl ModuleCommand for PauseCommand {
+    fn get_keyword(&self) -> &str {
+        "/pause"
+    }
+
+    fn process_params(&self, _params: Vec<String>) -> Result<CdmpCommand, String> {
+        Ok(Pause())
+    }
+
+    fn get_help(&self) -> (&str, &str) {
+        ("", "Pause playing")
     }
 }
 
@@ -164,6 +180,7 @@ impl Module for RootModule {
             Box::new(AddFileCommand {}),
             Box::new(NextTrackCommand {}),
             Box::new(PlayCommand {}),
+            Box::new(PauseCommand {}),
             Box::new(PreviousTrackCommand {}),
             Box::new(StopCommand {}),
             Box::new(QuitCommand {}),

@@ -30,6 +30,7 @@ enum CdmpCommand {
     _DoNothing(),
     ExitModule(),
     NextTrack(),
+    Pause(),
     Play(),
     PreviousTrack(),
     PrintHelp(),
@@ -243,6 +244,7 @@ impl CDMP {
                 Ok(())
             }
             CdmpCommand::NextTrack() => self.next_track(),
+            CdmpCommand::Pause() => self.pause(),
             CdmpCommand::Play() => self.play(),
             CdmpCommand::PreviousTrack() => self.previous_track(),
             CdmpCommand::Quit() => {
@@ -283,6 +285,21 @@ impl CDMP {
             })
             .or_else(|err| {
                 error!("Failed to start playing: {}", err);
+                Err(err.to_string())
+            })?
+    }
+
+    fn pause(&mut self) -> Result<(), String> {
+        self.player
+            .lock()
+            .unwrap()
+            .pause()
+            .map(|_| {
+                debug!("Request to pause playing was ok");
+                Ok(())
+            })
+            .or_else(|err| {
+                error!("Failed to pause playing: {}", err);
                 Err(err.to_string())
             })?
     }
