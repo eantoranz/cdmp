@@ -151,15 +151,13 @@ impl CDMP {
      */
     fn exec_modules(&mut self) {
         self.refresh_prompt_prefix();
-        let filepath = self
-            .args
-            .file
-            .as_ref()
-            .map(|file| file.display().to_string());
-        filepath.map(|file| {
-            self.add_file(file).unwrap();
+        if !self.args.files.is_empty() {
+            self.args.files.clone().iter().for_each(|file| {
+                self.add_file(file.display().to_string())
+                    .unwrap_or_default();
+            });
             self.play().unwrap();
-        });
+        }
         while !*self.quitting.lock().unwrap() {
             // print the prompt
             self.write_prompt(); // this flushes already
