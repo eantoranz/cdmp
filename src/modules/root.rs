@@ -31,7 +31,7 @@ struct ExitCommand {}
 
 impl ModuleCommand for AddFileCommand {
     fn get_keyword(&self) -> &str {
-        "/add"
+        "add"
     }
 
     fn process_params(&self, params: Vec<String>) -> Result<CdmpCommand, String> {
@@ -49,7 +49,7 @@ impl ModuleCommand for AddFileCommand {
 
 impl ModuleCommand for PlayCommand {
     fn get_keyword(&self) -> &str {
-        "/play"
+        "play"
     }
 
     fn process_params(&self, _params: Vec<String>) -> Result<CdmpCommand, String> {
@@ -63,7 +63,7 @@ impl ModuleCommand for PlayCommand {
 
 impl ModuleCommand for PauseCommand {
     fn get_keyword(&self) -> &str {
-        "/pause"
+        "pause"
     }
 
     fn process_params(&self, _params: Vec<String>) -> Result<CdmpCommand, String> {
@@ -77,7 +77,7 @@ impl ModuleCommand for PauseCommand {
 
 impl ModuleCommand for NextTrackCommand {
     fn get_keyword(&self) -> &str {
-        "/next"
+        "next"
     }
 
     fn process_params(&self, _params: Vec<String>) -> Result<CdmpCommand, String> {
@@ -91,7 +91,7 @@ impl ModuleCommand for NextTrackCommand {
 
 impl ModuleCommand for PreviousTrackCommand {
     fn get_keyword(&self) -> &str {
-        "/prev"
+        "prev"
     }
 
     fn process_params(&self, _params: Vec<String>) -> Result<CdmpCommand, String> {
@@ -105,7 +105,7 @@ impl ModuleCommand for PreviousTrackCommand {
 
 impl ModuleCommand for StopCommand {
     fn get_keyword(&self) -> &str {
-        "/stop"
+        "stop"
     }
 
     fn process_params(&self, _params: Vec<String>) -> Result<CdmpCommand, String> {
@@ -119,7 +119,7 @@ impl ModuleCommand for StopCommand {
 
 impl ModuleCommand for QuitCommand {
     fn get_keyword(&self) -> &str {
-        "/quit"
+        "quit"
     }
 
     fn process_params(&self, _params: Vec<String>) -> Result<CdmpCommand, String> {
@@ -133,7 +133,7 @@ impl ModuleCommand for QuitCommand {
 
 impl ModuleCommand for HelpCommand {
     fn get_keyword(&self) -> &str {
-        "/help"
+        "help"
     }
 
     fn process_params(&self, _params: Vec<String>) -> Result<CdmpCommand, String> {
@@ -147,7 +147,7 @@ impl ModuleCommand for HelpCommand {
 
 impl ModuleCommand for ExitCommand {
     fn get_keyword(&self) -> &str {
-        "/exit"
+        "exit"
     }
 
     fn process_params(&self, _params: Vec<String>) -> Result<CdmpCommand, String> {
@@ -172,7 +172,7 @@ impl RootModule {
 
 impl Module for RootModule {
     fn get_name(&self) -> &str {
-        "/"
+        ""
     }
 
     fn get_commands(&self) -> Vec<Box<dyn ModuleCommand>> {

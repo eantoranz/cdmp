@@ -124,7 +124,7 @@ impl CDMP {
         self.write_on_board(format!("Welcome to {}CDMP{}!", green, reset_attributes).as_str());
         self.write_on_board(
             format!(
-                "Submitting {}'/help'{} is a good starting point.",
+                "Submitting {}'help'{} is a good starting point.",
                 green, reset_attributes
             )
             .as_str(),
@@ -135,9 +135,9 @@ impl CDMP {
     }
 
     fn refresh_prompt_prefix(&mut self) {
-        let mut prefix = self.current_modules[0].get_name().to_string();
-        for module in self.current_modules[1..].iter() {
-            prefix += format!("->{}", module.get_name()).as_str();
+        let mut prefix = "".into();
+        for module in self.current_modules.iter() {
+            prefix += format!("/{}", module.get_name()).as_str();
         }
         self.prompt
             .set_prefix(prefix, &self.terminal.lock().unwrap());
@@ -286,7 +286,8 @@ impl CDMP {
             )
             .as_str(),
         );
-        let commands = module.get_commands();
+        let mut commands = module.get_commands();
+        commands.sort_by_key(|it| it.get_keyword().to_string());
         let max_key_length = commands
             .iter()
             .map(|command| {
