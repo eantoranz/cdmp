@@ -22,7 +22,7 @@ use crate::player::{Player, PlayerState};
 use crate::ui::board::Board;
 use crate::ui::terminal::Terminal;
 use clap::Parser;
-use log::{debug, error, info};
+use log::{debug, info};
 use ui::prompt::{Prompt, PromptEvent};
 
 enum CdmpCommand {
@@ -153,11 +153,13 @@ impl CDMP {
     fn exec_modules(&mut self) {
         self.refresh_prompt_prefix();
         if !self.args.files.is_empty() {
+            let player = self.player.lock().unwrap();
             self.args.files.clone().iter().for_each(|file| {
-                self.add_file(file.display().to_string())
+                player
+                    .add_file(file.display().to_string())
                     .unwrap_or_default();
             });
-            self.play().unwrap();
+            player.play().unwrap_or_default();
         }
         while !*self.quitting.lock().unwrap() {
             // print the prompt
@@ -235,7 +237,7 @@ impl CDMP {
 
     fn process_command(&mut self, command: CdmpCommand) -> Result<(), String> {
         match command {
-            CdmpCommand::AddFile(filepath) => self.add_file(filepath),
+            CdmpCommand::AddFile(filepath) => self.player.lock().unwrap().add_file(filepath),
             CdmpCommand::_DoNothing() => Ok(()),
             CdmpCommand::ExitModule() => {
                 if self.current_modules.len() > 1 {
@@ -243,10 +245,10 @@ impl CDMP {
                 };
                 Ok(())
             }
-            CdmpCommand::NextTrack() => self.next_track(),
-            CdmpCommand::Pause() => self.pause(),
-            CdmpCommand::Play() => self.play(),
-            CdmpCommand::PreviousTrack() => self.previous_track(),
+            CdmpCommand::NextTrack() => self.player.lock().unwrap().next(),
+            CdmpCommand::Pause() => self.player.lock().unwrap().pause(),
+            CdmpCommand::Play() => self.player.lock().unwrap().play(),
+            CdmpCommand::PreviousTrack() => self.player.lock().unwrap().prev(),
             CdmpCommand::Quit() => {
                 self.quit();
                 Ok(())
@@ -257,81 +259,6 @@ impl CDMP {
                 Ok(())
             }
         }
-    }
-
-    fn add_file(&mut self, filename: String) -> Result<(), String> {
-        self.player
-            .lock()
-            .unwrap()
-            .add_file(filename.clone())
-            .map(|_| {
-                debug!("Request to add file was ok");
-                Ok(())
-            })
-            .or_else(|err| {
-                error!("Adding file failed: {}", err);
-                Err(err.to_string())
-            })?
-    }
-
-    fn play(&mut self) -> Result<(), String> {
-        self.player
-            .lock()
-            .unwrap()
-            .play()
-            .map(|_| {
-                debug!("Request to start playing was ok");
-                Ok(())
-            })
-            .or_else(|err| {
-                error!("Failed to start playing: {}", err);
-                Err(err.to_string())
-            })?
-    }
-
-    fn pause(&mut self) -> Result<(), String> {
-        self.player
-            .lock()
-            .unwrap()
-            .pause()
-            .map(|_| {
-                debug!("Request to pause playing was ok");
-                Ok(())
-            })
-            .or_else(|err| {
-                error!("Failed to pause playing: {}", err);
-                Err(err.to_string())
-            })?
-    }
-
-    fn next_track(&mut self) -> Result<(), String> {
-        self.player
-            .lock()
-            .unwrap()
-            .next()
-            .map(|_| {
-                debug!("Request to play next track was ok");
-                Ok(())
-            })
-            .or_else(|err| {
-                error!("Failed to play next track failed: {}", err);
-                Err(err.to_string())
-            })?
-    }
-
-    fn previous_track(&mut self) -> Result<(), String> {
-        self.player
-            .lock()
-            .unwrap()
-            .prev()
-            .map(|_| {
-                debug!("Request to play previous track was ok");
-                Ok(())
-            })
-            .or_else(|err| {
-                error!("Failed to play previous track failed: {}", err);
-                Err(err.to_string())
-            })?
     }
 
     fn print_help(&self) {
