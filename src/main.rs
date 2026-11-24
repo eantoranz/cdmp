@@ -23,7 +23,7 @@ use crate::player::{Player, PlayerState};
 use crate::ui::board::Board;
 use crate::ui::terminal::Terminal;
 use clap::Parser;
-use log::{debug, info};
+use log::{debug, info, trace};
 use ui::prompt::{Prompt, PromptEvent};
 
 enum CdmpCommand {
@@ -59,7 +59,7 @@ impl CDMP {
         let board = Arc::new(Mutex::new(Board::new())); // at this point we have not created the terminal yet
         let terminal = Terminal::new();
         let prompt = Prompt::new();
-        let player = Arc::new(Mutex::new(Player::new()));
+        let player = Player::new();
         CDMP {
             args,
             current_modules,
@@ -94,8 +94,8 @@ impl CDMP {
         thread::spawn(move || {
             let mut last_state = "".to_string();
             while !*quitting.lock().unwrap() {
-                match player.lock().unwrap().query_state() {
-                    Ok(state) => {
+                match player.lock().unwrap().get_state() {
+                    state => {
                         let current_state = match state {
                             PlayerState::Playing(info) => info,
                             PlayerState::Stopped => "Stopped".to_string(),
@@ -109,7 +109,6 @@ impl CDMP {
                             last_state = current_state;
                         }
                     }
-                    Err(_) => {}
                 }
                 thread::sleep(Duration::from_millis(200));
             }
@@ -154,13 +153,22 @@ impl CDMP {
     fn exec_modules(&mut self) {
         self.refresh_prompt_prefix();
         if !self.args.files.is_empty() {
-            let player = self.player.lock().unwrap();
+            let mut player = self.player.lock().unwrap();
             self.args.files.clone().iter().for_each(|file| {
-                player
-                    .add_file(file.display().to_string())
-                    .unwrap_or_default();
+                match player.add_to_playlist(file.display().to_string()) {
+                    Ok(_) => {}
+                    Err(e) => {
+                        self.write_error_on_board(
+                            format!(
+                                "Could not load file {} to playlist: {}",
+                                file.display().to_string(),
+                                e
+                            )
+                            .as_str(),
+                        );
+                    }
+                }
             });
-            player.play().unwrap_or_default();
         }
         while !*self.quitting.lock().unwrap() {
             // print the prompt
@@ -201,7 +209,7 @@ impl CDMP {
                                         module_commands.len()
                                     );
                                     for module_command in module_commands {
-                                        debug!("Checking against {}", module_command.get_keyword());
+                                        trace!("Checking against {}", module_command.get_keyword());
                                         if action == module_command.get_keyword() {
                                             // gotta run this command
                                             result =
@@ -251,23 +259,22 @@ impl CDMP {
                 }
             }
         }
-        self.player.lock().unwrap().quit().unwrap();
     }
 
     fn process_command(&mut self, command: CdmpCommand) -> Result<(), String> {
         match command {
-            CdmpCommand::AddFile(filepath) => self.player.lock().unwrap().add_file(filepath),
+            CdmpCommand::AddFile(filepath) => self.player.lock().unwrap().add_to_playlist(filepath),
             CdmpCommand::_DoNothing() => Ok(()),
             CdmpCommand::ExitModule() => Ok(if self.current_modules.len() > 1 {
                 self.current_modules.pop();
                 self.refresh_prompt_prefix()
             }),
-            CdmpCommand::NextTrack() => self.player.lock().unwrap().next(),
-            CdmpCommand::Pause() => self.player.lock().unwrap().pause(),
-            CdmpCommand::Play() => self.player.lock().unwrap().play(),
-            CdmpCommand::PreviousTrack() => self.player.lock().unwrap().prev(),
+            CdmpCommand::NextTrack() => Ok(self.player.lock().unwrap().next()),
+            CdmpCommand::Pause() => Ok(self.player.lock().unwrap().pause()),
+            CdmpCommand::Play() => Ok(self.player.lock().unwrap().play()),
+            CdmpCommand::PreviousTrack() => Ok(self.player.lock().unwrap().prev()),
             CdmpCommand::Quit() => Ok(self.quit()),
-            CdmpCommand::Stop() => self.player.lock().unwrap().stop(),
+            CdmpCommand::Stop() => Ok(self.player.lock().unwrap().stop()),
             CdmpCommand::PrintHelp() => Ok(self.print_help()),
         }
     }
