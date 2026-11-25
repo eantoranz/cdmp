@@ -77,13 +77,17 @@ impl CDMP {
     }
 
     fn write_on_board(&self, message: &str) {
-        let terminal = self.terminal.lock().unwrap();
-        self.board.lock().unwrap().write(message, &terminal)
+        self.board
+            .lock()
+            .unwrap()
+            .write(message, self.terminal.clone())
     }
 
     fn write_error_on_board(&self, message: &str) {
-        let terminal = self.terminal.lock().unwrap();
-        self.board.lock().unwrap().write_error(message, &terminal)
+        self.board
+            .lock()
+            .unwrap()
+            .write_error(message, self.terminal.clone())
     }
 
     fn run_state_tracker(&self) {
