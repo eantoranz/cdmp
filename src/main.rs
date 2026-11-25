@@ -97,7 +97,13 @@ impl CDMP {
                 match player.lock().unwrap().get_state() {
                     state => {
                         let current_state = match state {
-                            PlayerState::Playing(info) => info,
+                            PlayerState::Playing(info, paused) => {
+                                let mut res = info;
+                                if paused {
+                                    res += " (paused)";
+                                }
+                                res
+                            }
                             PlayerState::Stopped => "Stopped".to_string(),
                         };
                         if last_state != current_state {
@@ -169,6 +175,9 @@ impl CDMP {
                     }
                 }
             });
+            player
+                .play()
+                .unwrap_or_else(|err| self.write_error_on_board(err.to_string().as_str()));
         }
         while !*self.quitting.lock().unwrap() {
             // print the prompt
@@ -269,10 +278,10 @@ impl CDMP {
                 self.current_modules.pop();
                 self.refresh_prompt_prefix()
             }),
-            CdmpCommand::NextTrack() => Ok(self.player.lock().unwrap().next()),
+            CdmpCommand::NextTrack() => self.player.lock().unwrap().next(),
             CdmpCommand::Pause() => Ok(self.player.lock().unwrap().pause()),
-            CdmpCommand::Play() => Ok(self.player.lock().unwrap().play()),
-            CdmpCommand::PreviousTrack() => Ok(self.player.lock().unwrap().prev()),
+            CdmpCommand::Play() => self.player.lock().unwrap().play(),
+            CdmpCommand::PreviousTrack() => self.player.lock().unwrap().prev(),
             CdmpCommand::Quit() => Ok(self.quit()),
             CdmpCommand::Stop() => Ok(self.player.lock().unwrap().stop()),
             CdmpCommand::PrintHelp() => Ok(self.print_help()),

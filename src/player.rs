@@ -4,19 +4,17 @@
  *
  * Released as part of cdmp
  */
-use crate::player::PlayerState::{Playing, Stopped};
 use lofty::prelude::*;
 use lofty::probe::Probe;
-use log::{debug, trace};
-use rodio::{ChannelCount, MixerDeviceSink, SampleRate, Source};
+use log::{debug, error, trace};
+use rodio::source::EmptyCallback;
+use rodio::{MixerDeviceSink, Source};
 use std::fs::File;
 use std::io::BufReader;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 pub enum PlayerState {
-    Playing(String),
+    Playing(String, bool), // specify if we are paused
     Stopped,
 }
 
@@ -24,93 +22,33 @@ struct CdmpTrackInfo {
     artist: Option<String>,
     title: Option<String>,
     filename: String,
-    track_id: usize,
 }
 
 impl CdmpTrackInfo {
-    fn new(filename: String, track_id: usize) -> Self {
+    fn new(filename: String) -> Result<Self, String> {
         let f = Probe::open(filename.clone()).unwrap();
-        let tagged_file = f.read().ok();
-        let (artist, title) = match tagged_file {
-            Some(tagged_file) => match tagged_file
-                .primary_tag()
-                .or_else(|| tagged_file.first_tag())
-            {
-                Some(tag) => (
-                    tag.artist()
-                        .as_deref()
-                        .map(|artist| Some(artist.into()))
-                        .flatten(),
-                    tag.title()
-                        .as_deref()
-                        .map(|title| Some(title.into()))
-                        .flatten(),
-                ),
-                None => (None, None),
-            },
+        let tagged_file = f.read().or_else(|e| Err(e.to_string()))?;
+        let (artist, title) = match tagged_file
+            .primary_tag()
+            .or_else(|| tagged_file.first_tag())
+        {
+            Some(tag) => (
+                tag.artist()
+                    .as_deref()
+                    .map(|artist| Some(artist.into()))
+                    .flatten(),
+                tag.title()
+                    .as_deref()
+                    .map(|title| Some(title.into()))
+                    .flatten(),
+            ),
             None => (None, None),
         };
-        CdmpTrackInfo {
+        Ok(CdmpTrackInfo {
             artist,
             title,
             filename,
-            track_id,
-        }
-    }
-}
-
-struct CdmpSource<S: Source> {
-    // rodio playlist stuff is following
-    inner: S,
-    track_id: usize,
-    current_track: Arc<AtomicUsize>,
-    started: bool,
-}
-
-impl<S: Source> CdmpSource<S> {
-    fn new(rodio_decoder: S, track_id: usize, current_track: Arc<AtomicUsize>) -> Self {
-        CdmpSource {
-            inner: rodio_decoder,
-            track_id,
-            current_track,
-            started: false,
-        }
-    }
-}
-
-impl<S: Source> Iterator for CdmpSource<S> {
-    type Item = S::Item;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        if !self.started {
-            self.started = true;
-            self.current_track.store(self.track_id, Ordering::Release);
-        }
-
-        self.inner.next().or_else(|| {
-            self.current_track
-                .compare_exchange(self.track_id, 0, Ordering::AcqRel, Ordering::Acquire)
-                .unwrap();
-            None
         })
-    }
-}
-
-impl<S: Source> Source for CdmpSource<S> {
-    fn current_span_len(&self) -> Option<usize> {
-        self.inner.current_span_len()
-    }
-
-    fn channels(&self) -> ChannelCount {
-        self.inner.channels()
-    }
-
-    fn sample_rate(&self) -> SampleRate {
-        self.inner.sample_rate()
-    }
-
-    fn total_duration(&self) -> Option<Duration> {
-        self.inner.total_duration()
     }
 }
 
@@ -118,8 +56,14 @@ pub struct Player {
     _sink_handle: MixerDeviceSink, // we keep this so that rodio playing does not fall apart
     player: Arc<rodio::Player>,
     playlist: Vec<CdmpTrackInfo>,
-    track_id_counter: usize,
-    current_track: Arc<AtomicUsize>,
+    current_playlist_index: usize,
+
+    // FIXME consider changing the following flags for one PlayerState
+    stopped: bool,
+    paused: bool,
+
+    // pointer/mutex to itself
+    itself: Option<Arc<Mutex<Player>>>,
 }
 
 impl Player {
@@ -133,158 +77,167 @@ impl Player {
             _sink_handle: sink_handle,
             player: Arc::new(rodio_player),
             playlist: vec![],
-            track_id_counter: 0,
-            current_track: Arc::new(AtomicUsize::new(0)),
+            current_playlist_index: 0,
+            stopped: true,
+            paused: false,
+            itself: None,
         }));
+
+        let itself = player.clone();
+
+        player.lock().unwrap().itself = Some(itself);
 
         player
     }
 
-    fn new_track(
-        &self,
-        filename: String,
-        track_id: usize,
-        current_track: Arc<AtomicUsize>,
-    ) -> Result<(impl Source + Send + 'static, CdmpTrackInfo), String> {
-        match self.get_source(filename.clone(), track_id, current_track) {
-            Ok(source) => {
-                let track_info = CdmpTrackInfo::new(filename, track_id);
-
-                Ok((source, track_info))
-            }
-            Err(e) => Err(e.to_string()),
-        }
-    }
-
-    fn get_source(
-        &self,
-        filename: String,
-        track_id: usize,
-        current_track: Arc<AtomicUsize>,
-    ) -> Result<impl Source + Send + 'static, String> {
-        match File::open(filename.clone()) {
-            Ok(file) => {
-                // rodio decoder
-                let reader = BufReader::new(file);
-                match rodio::Decoder::try_from(reader) {
-                    Ok(rodio_decoder) => {
-                        let source =
-                            CdmpSource::new(rodio_decoder, track_id, current_track.clone());
-                        Ok(source)
-                    }
-                    Err(e) => Err(e.to_string()),
-                }
-            }
-            Err(error) => Err(error.to_string()),
-        }
+    fn get_source(&self, filename: String) -> Result<impl Source + Send + 'static, String> {
+        let file = File::open(filename.clone()).or_else(|e| Err(e.to_string()))?;
+        // rodio decoder
+        let reader = BufReader::new(file);
+        rodio::Decoder::try_from(reader).or_else(|e| Err(format!("{}", e)))
     }
 
     pub fn add_to_playlist(&mut self, filename: String) -> Result<(), String> {
-        self.track_id_counter += 1;
-        self.new_track(filename, self.track_id_counter, self.current_track.clone())
-            .map(|(source, cdmp_track)| {
-                self.playlist.push(cdmp_track);
-                self.player.append(source)
-            })
-        // the player starts playing if it wasn't already
+        CdmpTrackInfo::new(filename.clone()).map(|cdmp_track| {
+            self.playlist.push(cdmp_track);
+            debug!("Added file {} to playlist", filename);
+        })
     }
 
-    pub fn next(&self) {
-        debug!("Running skip-one on low-level player");
-        self.player.skip_one()
+    pub fn next(&mut self) -> Result<(), String> {
+        debug!("Running prev");
+        if self.current_playlist_index >= self.playlist.len() - 1 {
+            trace!("Already at the end of the list, can't go forward any further");
+            // FIXME support repeat mode (so we go to the beginning)
+            return Ok(());
+        }
+        self.current_playlist_index += 1;
+        self.paused = false; // If asking to go to next, we start playing
+        self.stopped = false;
+        self.player.stop(); // so we clear
+        self.play_selected_track()
     }
 
-    pub fn prev(&self) {
-        debug!("Running prev (which does not exist in low-level player)");
-        // rodio does not provide a mechanism to go back so let's clear and insert the tracks from the previous one
-        let is_paused = self.player.is_paused();
-        let current_track_id = self.current_track.load(Ordering::Acquire);
-        if current_track_id != 0 {
-            // some track is currently been played... let's find its index
-            let mut i: usize = 0;
-            let mut found = false;
-            while i < self.playlist.len() {
-                if self.playlist[i].track_id == current_track_id {
-                    found = true;
-                    break;
-                }
-                i += 1;
-            }
-            if found && i > 0 {
-                // found the track
-                self.player.clear();
-                // we need to create the sources from the files again
-                let mut started = false;
-                for track in self.playlist[i - 1..].iter() {
-                    match self.get_source(
-                        track.filename.clone(),
-                        track.track_id,
-                        self.current_track.clone(),
-                    ) {
-                        Ok(source) => {
-                            self.player.append(source);
-                            if !started && !is_paused {
-                                self.player.play();
-                                started = true;
-                            }
-                        }
-                        Err(error) => {
-                            debug!("Error placing source on the player: {}", error);
-                        }
-                    }
-                }
-            }
+    pub fn prev(&mut self) -> Result<(), String> {
+        debug!("Running prev");
+        if self.current_playlist_index == 0 {
+            trace!("Already at the head of the list, can't go back any further");
+            return Ok(());
+        }
+        self.current_playlist_index -= 1;
+        self.paused = false; // If asking to go to prev, we start playing
+        self.stopped = false;
+        self.player.stop(); // so we clear
+        self.play_selected_track()
+    }
+
+    /**
+     * Start playing selected track (will reset stopped/paused)
+     * TODO make it search for the next one if it fails
+     */
+    fn play_selected_track(&mut self) -> Result<(), String> {
+        if self.playlist.is_empty() {
+            return Ok(());
+        }
+        if self.current_playlist_index >= self.playlist.len() {
+            self.current_playlist_index = 0;
+            // FIXME if repeating, we can continue running so the first track is loaded
+            return Ok(());
+        }
+        let current_track = self.playlist.get(self.current_playlist_index).unwrap();
+        let source = self.get_source(current_track.filename.clone())?;
+        self.stopped = false;
+        self.paused = false;
+        // adding real source
+        self.player.append(source);
+        // and a place to know when the track is finished
+        let itself = self.itself.clone().unwrap();
+        let callback = EmptyCallback::new(Box::new(move || {
+            trace!("Track has finished");
+            let mut cdmp_player = itself.lock().unwrap();
+            cdmp_player.current_playlist_index += 1;
+            trace!("Adding source for the following track");
+            // we can still play another track
+            cdmp_player
+                .play_selected_track()
+                .unwrap_or_else(|err| error!("{}", err));
+        }));
+        self.player.append(callback);
+        Ok(())
+    }
+
+    pub fn play(&mut self) -> Result<(), String> {
+        debug!("Running play()");
+        // were we playing already?
+        if self.stopped {
+            trace!("We were stopper so we start playing the selected track");
+            self.play_selected_track()
+        } else if self.paused {
+            // let's just ask to play
+            trace!("We were paused so we resume playing");
+            self.paused = false;
+            Ok(self.player.play())
+        } else {
+            trace!("We were already playing so nothing to do");
+            // nothing to do, we were already playing
+            Ok(())
         }
     }
 
-    pub fn play(&self) {
-        debug!("Running play() on low-level player");
-        self.player.play()
-    }
-
-    pub fn stop(&self) {
+    pub fn stop(&mut self) {
+        // stop current track
+        if self.paused {
+            trace!("We were paused");
+            self.paused = false;
+        }
+        if self.stopped {
+            trace!("We were already stopped");
+            return;
+        }
         debug!("Running stop() on low-level player");
-        self.player.stop()
+        self.player.stop(); // TODO this clears the sources
+        self.stopped = true;
     }
 
-    pub fn pause(&self) {
+    pub fn pause(&mut self) {
+        if self.paused || self.stopped {
+            trace!("Not playing right now");
+            return;
+        }
         debug!("Running pause() on low-level player");
-        self.player.pause()
+        self.player.pause();
+        self.paused = true;
     }
 
     pub fn get_state(&self) -> PlayerState {
+        if self.stopped {
+            return PlayerState::Stopped;
+        }
         // get current track
-        let active_id = self.current_track.load(Ordering::Acquire);
-        trace!("Active track right now: {}", active_id);
-        let current_track = self
-            .playlist
-            .iter()
-            .find(|track| track.track_id == active_id);
+        trace!("Active track right now: {}", self.current_playlist_index);
+        let track = self.playlist.get(self.current_playlist_index).unwrap(); // FIXME this might break if we are playing the last item from the list and it is deleted
 
-        current_track
-            .as_ref()
-            .map(|track| {
-                let pos = self.player.get_pos().as_secs();
-                let min = pos / 60;
-                let sec = pos % 60;
+        let pos = self.player.get_pos().as_secs();
+        let min = pos / 60;
+        let sec = pos % 60;
 
-                let time = format!("{:02}:{:02}", min, sec);
+        let time = format!("{:02}:{:02}", min, sec);
 
-                Playing(match (track.artist.clone(), track.title.clone()) {
-                    (None, None) => {
-                        format!("Playing {} - {}", track.filename.as_str(), time)
-                    }
-                    (_, _) => {
-                        let artist: String =
-                            track.artist.clone().unwrap_or("Unknown Artist".into());
-                        let title: String = track.title.clone().unwrap_or("Unknown Title".into());
-                        format!(
-                            "Playing {} - {} ({}) - ({})",
-                            artist, title, track.filename, time
-                        )
-                    }
-                })
-            })
-            .unwrap_or(Stopped)
+        PlayerState::Playing(
+            match (track.artist.clone(), track.title.clone()) {
+                (None, None) => {
+                    format!("Playing {} - {}", track.filename.as_str(), time)
+                }
+                (_, _) => {
+                    let artist: String = track.artist.clone().unwrap_or("Unknown Artist".into());
+                    let title: String = track.title.clone().unwrap_or("Unknown Title".into());
+                    format!(
+                        "Playing {} - {} ({}) - ({})",
+                        artist, title, track.filename, time
+                    )
+                }
+            },
+            self.paused,
+        )
     }
 }
