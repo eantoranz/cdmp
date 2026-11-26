@@ -15,6 +15,9 @@ pub trait ModuleCommand {
 
     fn process_params(&self, params: Vec<String>) -> Result<CdmpCommand, String>;
 
+    /**
+     * (Params/options/etc, help message)
+     */
     fn get_help(&self) -> (&str, &str);
 }
 

@@ -4,6 +4,8 @@
  *
  * Released as part of cdmp
  */
+use crate::CdmpCommand;
+use crate::CdmpCommand::{PlaylistClear, PlaylistList};
 use crate::modules::{Module, ModuleCommand};
 use std::rc::Rc;
 
@@ -21,7 +23,7 @@ impl Module for Playlist {
     }
 
     fn get_commands(&self) -> Vec<Rc<dyn ModuleCommand>> {
-        vec![]
+        vec![Rc::new(Clear {}), Rc::new(List {})]
     }
 
     fn get_description(&self) -> &str {
@@ -30,5 +32,37 @@ impl Module for Playlist {
 
     fn get_children(&self) -> Vec<Rc<dyn Module>> {
         vec![]
+    }
+}
+
+struct List {}
+
+impl ModuleCommand for List {
+    fn get_keyword(&self) -> &str {
+        "list"
+    }
+
+    fn process_params(&self, _params: Vec<String>) -> Result<CdmpCommand, String> {
+        Ok(PlaylistList())
+    }
+
+    fn get_help(&self) -> (&str, &str) {
+        ("", "List current playlist")
+    }
+}
+
+struct Clear {}
+
+impl ModuleCommand for Clear {
+    fn get_keyword(&self) -> &str {
+        "clear"
+    }
+
+    fn process_params(&self, _params: Vec<String>) -> Result<CdmpCommand, String> {
+        Ok(PlaylistClear())
+    }
+
+    fn get_help(&self) -> (&str, &str) {
+        ("", "Clear playlist")
     }
 }

@@ -209,6 +209,14 @@ impl Player {
         self.paused = true;
     }
 
+    pub fn clear(&mut self) {
+        self.player.clear();
+        self.stopped = true;
+        self.paused = false;
+        self.playlist.clear();
+        self.current_playlist_index = 0;
+    }
+
     pub fn get_state(&self) -> PlayerState {
         if self.stopped {
             return PlayerState::Stopped;
@@ -239,5 +247,19 @@ impl Player {
             },
             self.paused,
         )
+    }
+
+    pub fn get_playlist(&self) -> Vec<(String, String, String)> {
+        let mut res: Vec<(String, String, String)> = vec![];
+
+        for track in self.playlist.iter() {
+            res.push((
+                track.artist.clone().unwrap_or("Unknown Artist".into()),
+                track.title.clone().unwrap_or("Unknown Title".into()),
+                track.filename.clone(),
+            ));
+        }
+
+        res
     }
 }

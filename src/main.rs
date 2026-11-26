@@ -33,6 +33,8 @@ enum CdmpCommand {
     NextTrack(),
     Pause(),
     Play(),
+    PlaylistClear(),
+    PlaylistList(),
     PreviousTrack(),
     PrintHelp(),
     Quit(),
@@ -285,6 +287,8 @@ impl CDMP {
             CdmpCommand::NextTrack() => self.player.lock().unwrap().next(),
             CdmpCommand::Pause() => Ok(self.player.lock().unwrap().pause()),
             CdmpCommand::Play() => self.player.lock().unwrap().play(),
+            CdmpCommand::PlaylistClear() => Ok(self.clear_playlist()),
+            CdmpCommand::PlaylistList() => Ok(self.list_playlist()),
             CdmpCommand::PreviousTrack() => self.player.lock().unwrap().prev(),
             CdmpCommand::Quit() => Ok(self.quit()),
             CdmpCommand::Stop() => Ok(self.player.lock().unwrap().stop()),
@@ -368,6 +372,25 @@ impl CDMP {
                 .as_str(),
             );
         }
+    }
+
+    fn list_playlist(&mut self) {
+        for track in self.player.lock().unwrap().get_playlist().iter() {
+            self.write_on_board(
+                format!(
+                    "{} - {} ({})",
+                    track.0.as_str(),
+                    track.1.as_str(),
+                    track.2.as_str()
+                )
+                .as_str(),
+            );
+        }
+    }
+
+    fn clear_playlist(&mut self) {
+        self.player.lock().unwrap().clear();
+        self.write_on_board("List has been cleared");
     }
 }
 
