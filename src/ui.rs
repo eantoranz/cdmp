@@ -21,6 +21,7 @@ pub struct UI {
 
 impl UI {
     pub fn new() -> Self {
+        terminal::setup();
         let board = Arc::new(Mutex::new(Board::new())); // at this point we have not created the terminal yet
         let terminal = Terminal::new();
         let prompt = Arc::new(Mutex::new(Prompt::new()));
@@ -53,5 +54,11 @@ impl UI {
 
     pub fn terminal(&self) -> Arc<Mutex<Terminal>> {
         self.terminal.clone()
+    }
+}
+
+impl Drop for UI {
+    fn drop(&mut self) {
+        terminal::unset()
     }
 }

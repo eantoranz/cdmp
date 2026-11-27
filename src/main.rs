@@ -378,7 +378,6 @@ fn setup_logger() {
  */
 fn main() {
     setup_logger();
-    ui::terminal::setup();
     let mut cdmp = CDMP::new();
     cdmp.run();
     // if we are over here, we are done
@@ -396,5 +395,4 @@ fn main() {
         "Thanks for using {}CDMP{}{}",
         green, reset_all_attributes, clear_line_to_the_right
     );
-    ui::terminal::unset();
 }
