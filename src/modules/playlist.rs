@@ -7,6 +7,7 @@
 use crate::CDMP;
 use crate::modules::{Module, ModuleCommand};
 use std::rc::Rc;
+use std::slice::Iter;
 
 pub struct Playlist {}
 
@@ -41,7 +42,7 @@ impl ModuleCommand for List {
         "list"
     }
 
-    fn process_params(&self, cdmp: &mut CDMP, _params: Vec<String>) -> Result<(), String> {
+    fn process_params(&self, cdmp: &mut CDMP, _params: Iter<String>) -> Result<(), String> {
         for track in cdmp.player.lock().unwrap().get_playlist().iter() {
             cdmp.write_on_board(
                 format!(
@@ -68,7 +69,7 @@ impl ModuleCommand for Clear {
         "clear"
     }
 
-    fn process_params(&self, cdmp: &mut CDMP, _params: Vec<String>) -> Result<(), String> {
+    fn process_params(&self, cdmp: &mut CDMP, _params: Iter<String>) -> Result<(), String> {
         cdmp.player.lock().unwrap().clear();
         cdmp.write_on_board("List has been cleared");
         Ok(())

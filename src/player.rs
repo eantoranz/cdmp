@@ -110,9 +110,8 @@ impl Player {
     pub fn next(&mut self) -> Result<(), String> {
         debug!("Running prev");
         if self.current_playlist_index >= self.playlist.len() - 1 {
-            trace!("Already at the end of the list, can't go forward any further");
             // FIXME support repeat mode (so we go to the beginning)
-            return Ok(());
+            return Err("Already at the end of the list".into());
         }
         self.current_playlist_index += 1;
         self.paused = false; // If asking to go to next, we start playing
@@ -124,8 +123,7 @@ impl Player {
     pub fn prev(&mut self) -> Result<(), String> {
         debug!("Running prev");
         if self.current_playlist_index == 0 {
-            trace!("Already at the head of the list, can't go back any further");
-            return Ok(());
+            return Err("Already at the top of the list".into());
         }
         self.current_playlist_index -= 1;
         self.paused = false; // If asking to go to prev, we start playing

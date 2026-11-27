@@ -216,7 +216,7 @@ impl CDMP {
                                         if action == module_command.get_keyword() {
                                             // gotta run this command
                                             result = Some(
-                                                module_command.process_params(self, params.clone()),
+                                                module_command.process_params(self, params.iter()),
                                             );
                                             break;
                                         }
@@ -254,6 +254,7 @@ impl CDMP {
                                         }
                                     }
                                 }
+                                self.write_on_board("")
                             };
                         }
                     }
@@ -286,7 +287,6 @@ impl CDMP {
                 .as_str(),
             );
         }
-        self.write_on_board("");
     }
 
     fn print_module_help(&self, module: &Rc<dyn Module>) {

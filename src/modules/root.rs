@@ -8,7 +8,10 @@ use crate::CDMP;
 use crate::modules::playlist::Playlist;
 use crate::modules::{Module, ModuleCommand};
 use crate::player::CdmpTrack;
+use clap::Parser;
+use std::path::PathBuf;
 use std::rc::Rc;
+use std::slice::Iter;
 
 struct AddFileCommand {}
 
@@ -28,22 +31,32 @@ struct HelpCommand {}
 
 struct ExitCommand {}
 
+#[derive(Parser, Debug)]
+#[command(no_binary_name = true)]
+struct CommandArgs {
+    #[arg(required = false, help = "Files to add")]
+    pub files: Vec<PathBuf>,
+}
+
 impl ModuleCommand for AddFileCommand {
     fn get_keyword(&self) -> &str {
         "add"
     }
 
-    fn process_params(&self, cdmp: &mut CDMP, params: Vec<String>) -> Result<(), String> {
+    fn process_params(&self, cdmp: &mut CDMP, params: Iter<String>) -> Result<(), String> {
+        let parsed_params = CommandArgs::try_parse_from(params).or_else(|e| Err(e.to_string()))?;
+
         let mut tracks = vec![];
-        for file in params.iter() {
-            match CdmpTrack::new(file.to_string()) {
+        for file in parsed_params.files.iter() {
+            let filename = file.display().to_string();
+            match CdmpTrack::new(filename.clone()) {
                 Ok(track) => {
                     tracks.push(track);
                 }
                 Err(err) => cdmp.write_error_on_board(
                     format!(
                         "Error loading track from filename {}: {}",
-                        file.as_str(),
+                        filename,
                         err.as_str()
                     )
                     .as_str(),
@@ -69,7 +82,7 @@ impl ModuleCommand for PlayCommand {
         "play"
     }
 
-    fn process_params(&self, cdmp: &mut CDMP, _params: Vec<String>) -> Result<(), String> {
+    fn process_params(&self, cdmp: &mut CDMP, _params: Iter<String>) -> Result<(), String> {
         cdmp.player.lock().unwrap().play()
     }
 
@@ -83,7 +96,7 @@ impl ModuleCommand for PauseCommand {
         "pause"
     }
 
-    fn process_params(&self, cdmp: &mut CDMP, _params: Vec<String>) -> Result<(), String> {
+    fn process_params(&self, cdmp: &mut CDMP, _params: Iter<String>) -> Result<(), String> {
         Ok(cdmp.player.lock().unwrap().pause())
     }
 
@@ -97,7 +110,7 @@ impl ModuleCommand for NextTrackCommand {
         "next"
     }
 
-    fn process_params(&self, cdmp: &mut CDMP, _params: Vec<String>) -> Result<(), String> {
+    fn process_params(&self, cdmp: &mut CDMP, _params: Iter<String>) -> Result<(), String> {
         cdmp.player.lock().unwrap().next()
     }
 
@@ -111,7 +124,7 @@ impl ModuleCommand for PreviousTrackCommand {
         "prev"
     }
 
-    fn process_params(&self, cdmp: &mut CDMP, _params: Vec<String>) -> Result<(), String> {
+    fn process_params(&self, cdmp: &mut CDMP, _params: Iter<String>) -> Result<(), String> {
         cdmp.player.lock().unwrap().prev()
     }
 
@@ -125,7 +138,7 @@ impl ModuleCommand for StopCommand {
         "stop"
     }
 
-    fn process_params(&self, cdmp: &mut CDMP, _params: Vec<String>) -> Result<(), String> {
+    fn process_params(&self, cdmp: &mut CDMP, _params: Iter<String>) -> Result<(), String> {
         Ok(cdmp.player.lock().unwrap().stop())
     }
 
@@ -139,7 +152,7 @@ impl ModuleCommand for QuitCommand {
         "quit"
     }
 
-    fn process_params(&self, cdmp: &mut CDMP, _params: Vec<String>) -> Result<(), String> {
+    fn process_params(&self, cdmp: &mut CDMP, _params: Iter<String>) -> Result<(), String> {
         Ok(cdmp.quit())
     }
 
@@ -153,7 +166,7 @@ impl ModuleCommand for HelpCommand {
         "help"
     }
 
-    fn process_params(&self, cdmp: &mut CDMP, _params: Vec<String>) -> Result<(), String> {
+    fn process_params(&self, cdmp: &mut CDMP, _params: Iter<String>) -> Result<(), String> {
         Ok(cdmp.print_help())
     }
 
@@ -167,7 +180,7 @@ impl ModuleCommand for ExitCommand {
         "exit"
     }
 
-    fn process_params(&self, cdmp: &mut CDMP, _params: Vec<String>) -> Result<(), String> {
+    fn process_params(&self, cdmp: &mut CDMP, _params: Iter<String>) -> Result<(), String> {
         if cdmp.current_modules.len() > 1 {
             cdmp.current_modules.pop();
             cdmp.refresh_prompt_prefix();

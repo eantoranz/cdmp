@@ -9,11 +9,12 @@ pub mod root;
 
 use crate::CDMP;
 use std::rc::Rc;
+use std::slice::Iter;
 
 pub trait ModuleCommand {
     fn get_keyword(&self) -> &str;
 
-    fn process_params(&self, cdmp: &mut CDMP, params: Vec<String>) -> Result<(), String>;
+    fn process_params(&self, cdmp: &mut CDMP, params: Iter<String>) -> Result<(), String>;
 
     /**
      * (Params/options/etc, help message)
