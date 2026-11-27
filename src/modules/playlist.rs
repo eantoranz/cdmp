@@ -4,8 +4,7 @@
  *
  * Released as part of cdmp
  */
-use crate::CdmpCommand;
-use crate::CdmpCommand::{PlaylistClear, PlaylistList};
+use crate::CDMP;
 use crate::modules::{Module, ModuleCommand};
 use std::rc::Rc;
 
@@ -42,8 +41,19 @@ impl ModuleCommand for List {
         "list"
     }
 
-    fn process_params(&self, _params: Vec<String>) -> Result<CdmpCommand, String> {
-        Ok(PlaylistList())
+    fn process_params(&self, cdmp: &mut CDMP, _params: Vec<String>) -> Result<(), String> {
+        for track in cdmp.player.lock().unwrap().get_playlist().iter() {
+            cdmp.write_on_board(
+                format!(
+                    "{} - {} ({})",
+                    track.0.as_str(),
+                    track.1.as_str(),
+                    track.2.as_str()
+                )
+                .as_str(),
+            );
+        }
+        Ok(())
     }
 
     fn get_help(&self) -> (&str, &str) {
@@ -58,8 +68,10 @@ impl ModuleCommand for Clear {
         "clear"
     }
 
-    fn process_params(&self, _params: Vec<String>) -> Result<CdmpCommand, String> {
-        Ok(PlaylistClear())
+    fn process_params(&self, cdmp: &mut CDMP, _params: Vec<String>) -> Result<(), String> {
+        cdmp.player.lock().unwrap().clear();
+        cdmp.write_on_board("List has been cleared");
+        Ok(())
     }
 
     fn get_help(&self) -> (&str, &str) {

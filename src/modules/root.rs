@@ -4,10 +4,7 @@
  *
  * Released as part of cdmp
  */
-use crate::CdmpCommand;
-use crate::CdmpCommand::{
-    AddFile, ExitModule, NextTrack, Pause, Play, PreviousTrack, PrintHelp, Quit, Stop,
-};
+use crate::CDMP;
 use crate::modules::playlist::Playlist;
 use crate::modules::{Module, ModuleCommand};
 use std::rc::Rc;
@@ -35,11 +32,14 @@ impl ModuleCommand for AddFileCommand {
         "add"
     }
 
-    fn process_params(&self, params: Vec<String>) -> Result<CdmpCommand, String> {
+    fn process_params(&self, cdmp: &mut CDMP, params: Vec<String>) -> Result<(), String> {
         if params.len() < 1 {
             Err("You need to provide the filename to add".into())
         } else {
-            Ok(AddFile(params[0].to_string()))
+            cdmp.player
+                .lock()
+                .unwrap()
+                .add_to_playlist(params[0].to_string())
         }
     }
 
@@ -53,8 +53,8 @@ impl ModuleCommand for PlayCommand {
         "play"
     }
 
-    fn process_params(&self, _params: Vec<String>) -> Result<CdmpCommand, String> {
-        Ok(Play())
+    fn process_params(&self, cdmp: &mut CDMP, _params: Vec<String>) -> Result<(), String> {
+        cdmp.player.lock().unwrap().play()
     }
 
     fn get_help(&self) -> (&str, &str) {
@@ -67,8 +67,8 @@ impl ModuleCommand for PauseCommand {
         "pause"
     }
 
-    fn process_params(&self, _params: Vec<String>) -> Result<CdmpCommand, String> {
-        Ok(Pause())
+    fn process_params(&self, cdmp: &mut CDMP, _params: Vec<String>) -> Result<(), String> {
+        Ok(cdmp.player.lock().unwrap().pause())
     }
 
     fn get_help(&self) -> (&str, &str) {
@@ -81,8 +81,8 @@ impl ModuleCommand for NextTrackCommand {
         "next"
     }
 
-    fn process_params(&self, _params: Vec<String>) -> Result<CdmpCommand, String> {
-        Ok(NextTrack())
+    fn process_params(&self, cdmp: &mut CDMP, _params: Vec<String>) -> Result<(), String> {
+        cdmp.player.lock().unwrap().next()
     }
 
     fn get_help(&self) -> (&str, &str) {
@@ -95,8 +95,8 @@ impl ModuleCommand for PreviousTrackCommand {
         "prev"
     }
 
-    fn process_params(&self, _params: Vec<String>) -> Result<CdmpCommand, String> {
-        Ok(PreviousTrack())
+    fn process_params(&self, cdmp: &mut CDMP, _params: Vec<String>) -> Result<(), String> {
+        cdmp.player.lock().unwrap().prev()
     }
 
     fn get_help(&self) -> (&str, &str) {
@@ -109,8 +109,8 @@ impl ModuleCommand for StopCommand {
         "stop"
     }
 
-    fn process_params(&self, _params: Vec<String>) -> Result<CdmpCommand, String> {
-        Ok(Stop())
+    fn process_params(&self, cdmp: &mut CDMP, _params: Vec<String>) -> Result<(), String> {
+        Ok(cdmp.player.lock().unwrap().stop())
     }
 
     fn get_help(&self) -> (&str, &str) {
@@ -123,8 +123,8 @@ impl ModuleCommand for QuitCommand {
         "quit"
     }
 
-    fn process_params(&self, _params: Vec<String>) -> Result<CdmpCommand, String> {
-        Ok(Quit())
+    fn process_params(&self, cdmp: &mut CDMP, _params: Vec<String>) -> Result<(), String> {
+        Ok(cdmp.quit())
     }
 
     fn get_help(&self) -> (&str, &str) {
@@ -137,8 +137,8 @@ impl ModuleCommand for HelpCommand {
         "help"
     }
 
-    fn process_params(&self, _params: Vec<String>) -> Result<CdmpCommand, String> {
-        Ok(PrintHelp())
+    fn process_params(&self, cdmp: &mut CDMP, _params: Vec<String>) -> Result<(), String> {
+        Ok(cdmp.print_help())
     }
 
     fn get_help(&self) -> (&str, &str) {
@@ -151,8 +151,12 @@ impl ModuleCommand for ExitCommand {
         "exit"
     }
 
-    fn process_params(&self, _params: Vec<String>) -> Result<CdmpCommand, String> {
-        Ok(ExitModule())
+    fn process_params(&self, cdmp: &mut CDMP, _params: Vec<String>) -> Result<(), String> {
+        if cdmp.current_modules.len() > 1 {
+            cdmp.current_modules.pop();
+            cdmp.refresh_prompt_prefix();
+        };
+        Ok(())
     }
 
     fn get_help(&self) -> (&str, &str) {

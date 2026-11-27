@@ -7,13 +7,13 @@
 mod playlist;
 pub mod root;
 
-use crate::CdmpCommand;
+use crate::CDMP;
 use std::rc::Rc;
 
 pub trait ModuleCommand {
     fn get_keyword(&self) -> &str;
 
-    fn process_params(&self, params: Vec<String>) -> Result<CdmpCommand, String>;
+    fn process_params(&self, cdmp: &mut CDMP, params: Vec<String>) -> Result<(), String>;
 
     /**
      * (Params/options/etc, help message)

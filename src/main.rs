@@ -26,21 +26,6 @@ use clap::Parser;
 use log::{debug, info, trace};
 use ui::prompt::{Prompt, PromptEvent};
 
-enum CdmpCommand {
-    AddFile(String),
-    _DoNothing(),
-    ExitModule(),
-    NextTrack(),
-    Pause(),
-    Play(),
-    PlaylistClear(),
-    PlaylistList(),
-    PreviousTrack(),
-    PrintHelp(),
-    Quit(),
-    Stop(),
-}
-
 /**
  * When the app starts, it only has the Root module
  */
@@ -210,13 +195,13 @@ impl CDMP {
                             if pieces.is_empty() {
                                 self.write_error_on_board("No command provided");
                             } else {
-                                let mut result: Option<Result<CdmpCommand, String>> = None;
+                                let mut result: Option<Result<(), String>> = None;
                                 let action = pieces[0].clone();
                                 let params = pieces[1..].to_vec();
                                 debug!("Action: {}", action);
                                 debug!("Params: {}", params.join(","));
                                 // try module commands first
-                                for module in self.current_modules.iter().rev() {
+                                for module in self.current_modules.clone().iter().rev() {
                                     let module_commands = module.get_commands();
                                     debug!(
                                         "Commands from module {}: {}",
@@ -227,8 +212,9 @@ impl CDMP {
                                         trace!("Checking against {}", module_command.get_keyword());
                                         if action == module_command.get_keyword() {
                                             // gotta run this command
-                                            result =
-                                                Some(module_command.process_params(params.clone()));
+                                            result = Some(
+                                                module_command.process_params(self, params.clone()),
+                                            );
                                             break;
                                         }
                                     }
@@ -238,11 +224,8 @@ impl CDMP {
                                 }
                                 match result {
                                     Some(result) => match result {
-                                        Ok(command) => match self.process_command(command) {
-                                            Ok(_) => {}
-                                            Err(err) => self.write_error_on_board(err.as_str()),
-                                        },
-                                        Err(error) => self.write_error_on_board(error.as_str()),
+                                        Ok(_) => {}
+                                        Err(err) => self.write_error_on_board(err.as_str()),
                                     },
                                     None => {
                                         // does a module match?
@@ -273,26 +256,6 @@ impl CDMP {
                     }
                 }
             }
-        }
-    }
-
-    fn process_command(&mut self, command: CdmpCommand) -> Result<(), String> {
-        match command {
-            CdmpCommand::AddFile(filepath) => self.player.lock().unwrap().add_to_playlist(filepath),
-            CdmpCommand::_DoNothing() => Ok(()),
-            CdmpCommand::ExitModule() => Ok(if self.current_modules.len() > 1 {
-                self.current_modules.pop();
-                self.refresh_prompt_prefix()
-            }),
-            CdmpCommand::NextTrack() => self.player.lock().unwrap().next(),
-            CdmpCommand::Pause() => Ok(self.player.lock().unwrap().pause()),
-            CdmpCommand::Play() => self.player.lock().unwrap().play(),
-            CdmpCommand::PlaylistClear() => Ok(self.clear_playlist()),
-            CdmpCommand::PlaylistList() => Ok(self.list_playlist()),
-            CdmpCommand::PreviousTrack() => self.player.lock().unwrap().prev(),
-            CdmpCommand::Quit() => Ok(self.quit()),
-            CdmpCommand::Stop() => Ok(self.player.lock().unwrap().stop()),
-            CdmpCommand::PrintHelp() => Ok(self.print_help()),
         }
     }
 
@@ -372,25 +335,6 @@ impl CDMP {
                 .as_str(),
             );
         }
-    }
-
-    fn list_playlist(&mut self) {
-        for track in self.player.lock().unwrap().get_playlist().iter() {
-            self.write_on_board(
-                format!(
-                    "{} - {} ({})",
-                    track.0.as_str(),
-                    track.1.as_str(),
-                    track.2.as_str()
-                )
-                .as_str(),
-            );
-        }
-    }
-
-    fn clear_playlist(&mut self) {
-        self.player.lock().unwrap().clear();
-        self.write_on_board("List has been cleared");
     }
 }
 
