@@ -1,11 +1,12 @@
 /*
- * Copyright 2026 Edmundo Carmona Antoranz
+ * Copyright (c) 2026 Edmundo Carmona Antoranz
  * Released under the terms of GPLv3
  *
  * Released as part of cdmp
  */
 use crate::ui::terminal::Terminal;
 use std::io::{Write, stdout};
+use std::sync::{Arc, Mutex};
 
 /**
  * Board where things will be displayed. (Might end up taking all the screen)
@@ -44,7 +45,8 @@ impl Board {
         stdout().flush().unwrap();
     }
 
-    pub fn write_raw(&self, message: &str, terminal: &Terminal) {
+    pub fn write_raw(&self, message: &str, terminal: Arc<Mutex<Terminal>>) {
+        let terminal = terminal.lock().unwrap();
         println!(
             "{}{}{}{}\n{}{}",
             // go up one line (to state line)
@@ -58,19 +60,17 @@ impl Board {
         );
     }
 
-    pub fn write(&self, message: &str, terminal: &Terminal) -> () {
+    pub fn write(&self, message: &str, terminal: Arc<Mutex<Terminal>>) -> () {
         self.write_raw(message, terminal);
     }
 
-    pub fn write_error(&self, message: &str, terminal: &Terminal) -> () {
+    pub fn write_error(&self, message: &str, terminal: Arc<Mutex<Terminal>>) -> () {
+        let (red, reset_all_attributes) = {
+            let terminal = terminal.lock().unwrap();
+            (terminal.color_red(), terminal.reset_all_attributes())
+        };
         self.write_raw(
-            format!(
-                "{}{}{}",
-                terminal.color_red(),
-                message,
-                terminal.reset_all_attributes()
-            )
-            .as_str(),
+            format!("{}{}{}", red, message, reset_all_attributes).as_str(),
             terminal,
         );
     }

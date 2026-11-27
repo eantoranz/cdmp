@@ -1,11 +1,12 @@
 #![feature(str_split_remainder)]
 /*
- * Copyright 2026 Edmundo Carmona Antoranz
+ * Copyright (c) 2026 Edmundo Carmona Antoranz
  * Released under the terms of GPLv3
  *
  * Released as part of cdmp
  */
 use env_logger::Env;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -18,28 +19,19 @@ mod ui;
 use crate::args::Args;
 use crate::modules::Module;
 use crate::modules::root::RootModule;
-use crate::player::Player;
+use crate::player::{CdmpTrack, Player, PlayerState};
 use crate::ui::board::Board;
 use crate::ui::terminal::Terminal;
 use clap::Parser;
-use log::{debug, error, info};
+use log::{debug, info, trace};
 use ui::prompt::{Prompt, PromptEvent};
-
-enum CdmpCommand {
-    _DoNothing(),
-    ExitModule(),
-    PlayFile(String),
-    PrintHelp(),
-    Quit(),
-    Stop(),
-}
 
 /**
  * When the app starts, it only has the Root module
  */
 struct CDMP {
     args: Args,
-    current_modules: Vec<Box<dyn Module>>,
+    current_modules: Vec<Rc<dyn Module>>,
     terminal: Arc<Mutex<Terminal>>,
     board: Arc<Mutex<Board>>,
     prompt: Prompt,
@@ -50,11 +42,11 @@ struct CDMP {
 impl CDMP {
     fn new() -> CDMP {
         let args = Args::parse();
-        let current_modules: Vec<Box<dyn Module>> = vec![RootModule::new()];
+        let current_modules: Vec<Rc<dyn Module>> = vec![RootModule::new()];
         let board = Arc::new(Mutex::new(Board::new())); // at this point we have not created the terminal yet
         let terminal = Terminal::new();
         let prompt = Prompt::new();
-        let player = Arc::new(Mutex::new(Player::new()));
+        let player = Player::new();
         CDMP {
             args,
             current_modules,
@@ -72,13 +64,17 @@ impl CDMP {
     }
 
     fn write_on_board(&self, message: &str) {
-        let terminal = self.terminal.lock().unwrap();
-        self.board.lock().unwrap().write(message, &terminal)
+        self.board
+            .lock()
+            .unwrap()
+            .write(message, self.terminal.clone())
     }
 
     fn write_error_on_board(&self, message: &str) {
-        let terminal = self.terminal.lock().unwrap();
-        self.board.lock().unwrap().write_error(message, &terminal)
+        self.board
+            .lock()
+            .unwrap()
+            .write_error(message, self.terminal.clone())
     }
 
     fn run_state_tracker(&self) {
@@ -89,18 +85,27 @@ impl CDMP {
         thread::spawn(move || {
             let mut last_state = "".to_string();
             while !*quitting.lock().unwrap() {
-                match player.lock().unwrap().query_state() {
-                    Ok(state) => {
-                        if last_state != state {
+                match player.lock().unwrap().get_state() {
+                    state => {
+                        let current_state = match state {
+                            PlayerState::Playing(info, paused) => {
+                                let mut res = info;
+                                if paused {
+                                    res += " (paused)";
+                                }
+                                res
+                            }
+                            PlayerState::Stopped => "Stopped".to_string(),
+                        };
+                        if last_state != current_state {
                             let locked_terminal = terminal.lock().unwrap();
                             board
                                 .lock()
                                 .unwrap()
-                                .set_state(state.clone(), &locked_terminal);
-                            last_state = state;
+                                .set_state(current_state.clone(), &locked_terminal);
+                            last_state = current_state;
                         }
                     }
-                    Err(_) => {}
                 }
                 thread::sleep(Duration::from_millis(200));
             }
@@ -116,7 +121,7 @@ impl CDMP {
         self.write_on_board(format!("Welcome to {}CDMP{}!", green, reset_attributes).as_str());
         self.write_on_board(
             format!(
-                "Submitting {}'/help'{} is a good starting point.",
+                "Submitting {}'help'{} is a good starting point.",
                 green, reset_attributes
             )
             .as_str(),
@@ -127,9 +132,9 @@ impl CDMP {
     }
 
     fn refresh_prompt_prefix(&mut self) {
-        let mut prefix = self.current_modules[0].get_name().to_string();
-        for module in self.current_modules[1..].iter() {
-            prefix += format!("->{}", module.get_name()).as_str();
+        let mut prefix = "".into();
+        for module in self.current_modules.iter() {
+            prefix += format!("{}/", module.get_name()).as_str();
         }
         self.prompt
             .set_prefix(prefix, &self.terminal.lock().unwrap());
@@ -144,12 +149,30 @@ impl CDMP {
      */
     fn exec_modules(&mut self) {
         self.refresh_prompt_prefix();
-        let filepath = self
-            .args
-            .file
-            .as_ref()
-            .map(|file| file.display().to_string());
-        filepath.map(|file| self.play_file(file));
+        if !self.args.files.is_empty() {
+            let mut player = self.player.lock().unwrap();
+            self.args.files.clone().iter().for_each(|file| {
+                let filename = file.display().to_string();
+                match CdmpTrack::new(filename.clone()) {
+                    Ok(track) => {
+                        player.add_to_playlist(track);
+                    }
+                    Err(err) => {
+                        self.write_error_on_board(
+                            format!(
+                                "Could not load file {} in playlist: {}",
+                                filename.clone(),
+                                err
+                            )
+                            .as_str(),
+                        );
+                    }
+                }
+            });
+            player
+                .play()
+                .unwrap_or_else(|err| self.write_error_on_board(err.as_str()));
+        }
         while !*self.quitting.lock().unwrap() {
             // print the prompt
             self.write_prompt(); // this flushes already
@@ -163,8 +186,6 @@ impl CDMP {
                 }
                 PromptEvent::KeyPressed(_s, _c) => self.write_prompt(),
                 PromptEvent::NewLine(command) => {
-                    // we should:
-                    //- clean the current line (with prefix)
                     self.write_on_board(command.as_str());
                     debug!("Command from prompt: {}", command);
                     match shellwords::split(command.as_str()) {
@@ -177,12 +198,13 @@ impl CDMP {
                             if pieces.is_empty() {
                                 self.write_error_on_board("No command provided");
                             } else {
-                                let mut result: Option<Result<CdmpCommand, String>> = None;
+                                let mut result: Option<Result<(), String>> = None;
                                 let action = pieces[0].clone();
                                 let params = pieces[1..].to_vec();
                                 debug!("Action: {}", action);
                                 debug!("Params: {}", params.join(","));
-                                for module in self.current_modules.iter().rev() {
+                                // try module commands first
+                                for module in self.current_modules.clone().iter().rev() {
                                     let module_commands = module.get_commands();
                                     debug!(
                                         "Commands from module {}: {}",
@@ -190,11 +212,12 @@ impl CDMP {
                                         module_commands.len()
                                     );
                                     for module_command in module_commands {
-                                        debug!("Checking against {}", module_command.get_keyword());
+                                        trace!("Checking against {}", module_command.get_keyword());
                                         if action == module_command.get_keyword() {
                                             // gotta run this command
-                                            result =
-                                                Some(module_command.process_params(params.clone()));
+                                            result = Some(
+                                                module_command.process_params(self, params.iter()),
+                                            );
                                             break;
                                         }
                                     }
@@ -204,67 +227,38 @@ impl CDMP {
                                 }
                                 match result {
                                     Some(result) => match result {
-                                        Ok(command) => self.process_command(command).unwrap(),
-                                        Err(error) => self.write_error_on_board(error.as_str()),
+                                        Ok(_) => {}
+                                        Err(err) => self.write_error_on_board(err.as_str()),
                                     },
                                     None => {
-                                        self.write_error_on_board(
-                                            format!("Unknown command: {}", pieces[0]).as_str(),
-                                        );
-                                        self.write_error_on_board("Consider running '/help'");
+                                        // does a module match?
+                                        let children_modules =
+                                            self.current_modules.last().unwrap().get_children();
+                                        match children_modules
+                                            .iter()
+                                            .find(|module| module.get_name() == action)
+                                        {
+                                            Some(selected_module) => {
+                                                self.current_modules.push(selected_module.clone());
+                                                self.refresh_prompt_prefix();
+                                            }
+                                            None => {
+                                                self.write_error_on_board(
+                                                    format!("Unknown command: {}", pieces[0])
+                                                        .as_str(),
+                                                );
+                                                self.write_error_on_board(
+                                                    "Consider running 'help'",
+                                                );
+                                            }
+                                        }
                                     }
                                 }
-                            }
+                                self.write_on_board("")
+                            };
                         }
                     }
                 }
-            }
-        }
-        self.player.lock().unwrap().quit().unwrap();
-    }
-
-    fn process_command(&mut self, command: CdmpCommand) -> Result<(), String> {
-        match command {
-            CdmpCommand::_DoNothing() => Ok(()),
-            CdmpCommand::ExitModule() => {
-                if self.current_modules.len() > 1 {
-                    self.current_modules.pop();
-                };
-                Ok(())
-            }
-            CdmpCommand::PlayFile(filepath) => {
-                self.play_file(filepath);
-                Ok(())
-            }
-            CdmpCommand::Quit() => {
-                self.quit();
-                Ok(())
-            }
-            CdmpCommand::Stop() => {
-                match self.player.lock().unwrap().stop() {
-                    Ok(_) => {}
-                    Err(err) => self.write_error_on_board(
-                        format!("Could not stop reproduction: {}", err).as_str(),
-                    ),
-                }
-                Ok(())
-            }
-            CdmpCommand::PrintHelp() => {
-                self.print_help();
-                Ok(())
-            }
-        }
-    }
-
-    fn play_file(&mut self, filename: String) {
-        let res = self.player.lock().unwrap().play_file(filename.clone());
-        match res {
-            Err(err) => {
-                error!("Playing file failed: {}", err);
-                self.write_error_on_board(format!("Error playing file: {}", err).as_str());
-            }
-            Ok(_) => {
-                info!("Request to play file was ok");
             }
         }
     }
@@ -275,9 +269,27 @@ impl CDMP {
             self.print_module_help(module);
             self.write_on_board("");
         }
+        let children_modules = self.current_modules.last().unwrap().get_children();
+        self.write_on_board("Available children modules:");
+        let (green, reset_attributes) = {
+            let terminal = self.terminal.lock().unwrap();
+            (terminal.color_green(), terminal.reset_all_attributes())
+        };
+        for child in children_modules {
+            self.write_on_board(
+                format!(
+                    "{}{}{} {}",
+                    green,
+                    child.get_name(),
+                    reset_attributes,
+                    child.get_description()
+                )
+                .as_str(),
+            );
+        }
     }
 
-    fn print_module_help(&self, module: &Box<dyn Module>) {
+    fn print_module_help(&self, module: &Rc<dyn Module>) {
         let (green, reset_attributes) = {
             let terminal = self.terminal.lock().unwrap();
             (terminal.color_green(), terminal.reset_all_attributes())
@@ -294,7 +306,8 @@ impl CDMP {
             )
             .as_str(),
         );
-        let commands = module.get_commands();
+        let mut commands = module.get_commands();
+        commands.sort_by_key(|it| it.get_keyword().to_string());
         let max_key_length = commands
             .iter()
             .map(|command| {
@@ -305,6 +318,7 @@ impl CDMP {
                     }
             })
             .max()
+            .or(Some(0))
             .unwrap();
         for command in commands {
             let help = command.get_help();
@@ -314,7 +328,7 @@ impl CDMP {
             };
             self.write_on_board(
                 format!(
-                    "{}{}{}:{}{}",
+                    "{}{}{}{}{}",
                     green,
                     help_key,
                     reset_attributes,
