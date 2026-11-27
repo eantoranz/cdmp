@@ -18,14 +18,14 @@ pub enum PlayerState {
     Stopped,
 }
 
-struct CdmpTrackInfo {
+pub struct CdmpTrack {
     artist: Option<String>,
     title: Option<String>,
     filename: String,
 }
 
-impl CdmpTrackInfo {
-    fn new(filename: String) -> Result<Self, String> {
+impl CdmpTrack {
+    pub fn new(filename: String) -> Result<Self, String> {
         let f = Probe::open(filename.clone()).unwrap();
         let tagged_file = f.read().or_else(|e| Err(e.to_string()))?;
         let (artist, title) = match tagged_file
@@ -44,18 +44,22 @@ impl CdmpTrackInfo {
             ),
             None => (None, None),
         };
-        Ok(CdmpTrackInfo {
+        Ok(CdmpTrack {
             artist,
             title,
             filename,
         })
+    }
+
+    pub fn get_filename(&self) -> String {
+        self.filename.clone()
     }
 }
 
 pub struct Player {
     _sink_handle: MixerDeviceSink, // we keep this so that rodio playing does not fall apart
     player: Arc<rodio::Player>,
-    playlist: Vec<CdmpTrackInfo>,
+    playlist: Vec<CdmpTrack>,
     current_playlist_index: usize,
 
     // FIXME consider changing the following flags for one PlayerState
@@ -97,11 +101,10 @@ impl Player {
         rodio::Decoder::try_from(reader).or_else(|e| Err(format!("{}", e)))
     }
 
-    pub fn add_to_playlist(&mut self, filename: String) -> Result<(), String> {
-        CdmpTrackInfo::new(filename.clone()).map(|cdmp_track| {
-            self.playlist.push(cdmp_track);
-            debug!("Added file {} to playlist", filename);
-        })
+    pub fn add_to_playlist(&mut self, track: CdmpTrack) {
+        let filename = track.filename.clone();
+        self.playlist.push(track);
+        debug!("Added file {} to playlist", filename);
     }
 
     pub fn next(&mut self) -> Result<(), String> {

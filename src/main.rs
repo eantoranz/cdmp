@@ -19,7 +19,7 @@ mod ui;
 use crate::args::Args;
 use crate::modules::Module;
 use crate::modules::root::RootModule;
-use crate::player::{Player, PlayerState};
+use crate::player::{CdmpTrack, Player, PlayerState};
 use crate::ui::board::Board;
 use crate::ui::terminal::Terminal;
 use clap::Parser;
@@ -152,14 +152,17 @@ impl CDMP {
         if !self.args.files.is_empty() {
             let mut player = self.player.lock().unwrap();
             self.args.files.clone().iter().for_each(|file| {
-                match player.add_to_playlist(file.display().to_string()) {
-                    Ok(_) => {}
-                    Err(e) => {
+                let filename = file.display().to_string();
+                match CdmpTrack::new(filename.clone()) {
+                    Ok(track) => {
+                        player.add_to_playlist(track);
+                    }
+                    Err(err) => {
                         self.write_error_on_board(
                             format!(
-                                "Could not load file {} to playlist: {}",
-                                file.display().to_string(),
-                                e
+                                "Could not load file {} in playlist: {}",
+                                filename.clone(),
+                                err
                             )
                             .as_str(),
                         );
@@ -168,7 +171,7 @@ impl CDMP {
             });
             player
                 .play()
-                .unwrap_or_else(|err| self.write_error_on_board(err.to_string().as_str()));
+                .unwrap_or_else(|err| self.write_error_on_board(err.as_str()));
         }
         while !*self.quitting.lock().unwrap() {
             // print the prompt

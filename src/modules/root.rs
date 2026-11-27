@@ -7,6 +7,7 @@
 use crate::CDMP;
 use crate::modules::playlist::Playlist;
 use crate::modules::{Module, ModuleCommand};
+use crate::player::CdmpTrack;
 use std::rc::Rc;
 
 struct AddFileCommand {}
@@ -33,18 +34,33 @@ impl ModuleCommand for AddFileCommand {
     }
 
     fn process_params(&self, cdmp: &mut CDMP, params: Vec<String>) -> Result<(), String> {
-        if params.len() < 1 {
-            Err("You need to provide the filename to add".into())
-        } else {
-            cdmp.player
-                .lock()
-                .unwrap()
-                .add_to_playlist(params[0].to_string())
+        let mut tracks = vec![];
+        for file in params.iter() {
+            match CdmpTrack::new(file.to_string()) {
+                Ok(track) => {
+                    tracks.push(track);
+                }
+                Err(err) => cdmp.write_error_on_board(
+                    format!(
+                        "Error loading track from filename {}: {}",
+                        file.as_str(),
+                        err.as_str()
+                    )
+                    .as_str(),
+                ),
+            }
         }
+        for track in tracks {
+            let filename = track.get_filename();
+            let mut player = cdmp.player.lock().unwrap();
+            player.add_to_playlist(track);
+            cdmp.write_on_board(format!("Successfully added track from {}", filename).as_str())
+        }
+        Ok(())
     }
 
     fn get_help(&self) -> (&str, &str) {
-        ("<filename>", "Add a certain music file to playlist")
+        ("filename...", "Add tracks to the playlist")
     }
 }
 
