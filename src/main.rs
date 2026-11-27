@@ -20,11 +20,10 @@ use crate::args::Args;
 use crate::modules::Module;
 use crate::modules::root::RootModule;
 use crate::player::{CdmpTrack, Player, PlayerState};
-use crate::ui::board::Board;
-use crate::ui::terminal::Terminal;
+use crate::ui::UI;
 use clap::Parser;
 use log::{debug, info, trace};
-use ui::prompt::{Prompt, PromptEvent};
+use ui::prompt::PromptEvent;
 
 /**
  * When the app starts, it only has the Root module
@@ -32,9 +31,7 @@ use ui::prompt::{Prompt, PromptEvent};
 struct CDMP {
     args: Args,
     current_modules: Vec<Rc<dyn Module>>,
-    terminal: Arc<Mutex<Terminal>>,
-    board: Arc<Mutex<Board>>,
-    prompt: Prompt,
+    ui: UI,
     player: Arc<Mutex<Player>>,
     quitting: Arc<Mutex<bool>>,
 }
@@ -43,16 +40,12 @@ impl CDMP {
     fn new() -> CDMP {
         let args = Args::parse();
         let current_modules: Vec<Rc<dyn Module>> = vec![RootModule::new()];
-        let board = Arc::new(Mutex::new(Board::new())); // at this point we have not created the terminal yet
-        let terminal = Terminal::new();
-        let prompt = Prompt::new();
         let player = Player::new();
+        let ui: UI = UI::new();
         CDMP {
             args,
             current_modules,
-            terminal,
-            board,
-            prompt,
+            ui,
             player,
             quitting: Arc::new(Mutex::new(false)),
         }
@@ -64,23 +57,25 @@ impl CDMP {
     }
 
     fn write_on_board(&self, message: &str) {
-        self.board
+        self.ui
+            .board()
             .lock()
             .unwrap()
-            .write(message, self.terminal.clone())
+            .write(message, self.ui.terminal())
     }
 
     fn write_error_on_board(&self, message: &str) {
-        self.board
+        self.ui
+            .board()
             .lock()
             .unwrap()
-            .write_error(message, self.terminal.clone())
+            .write_error(message, self.ui.terminal())
     }
 
     fn run_state_tracker(&self) {
-        let board = self.board.clone();
+        let board = self.ui.board();
         let player = self.player.clone();
-        let terminal = self.terminal.clone();
+        let terminal = self.ui.terminal();
         let quitting = self.quitting.clone();
         thread::spawn(move || {
             let mut last_state = "".to_string();
@@ -114,8 +109,21 @@ impl CDMP {
     }
 
     fn run(&mut self) {
+        let shortcuts: Vec<(String, String)> = vec![
+            ("^R".into(), "Previous".into()),
+            ("^T".into(), "Next".into()),
+            ("^P".into(), "Play/Pause".into()),
+            ("^S".into(), "Stop".into()),
+            ("^H".into(), "Help".into()),
+        ];
+        self.ui
+            .board()
+            .lock()
+            .unwrap()
+            .set_shortcuts(shortcuts, &self.ui.terminal().lock().unwrap());
         let (green, reset_attributes) = {
-            let terminal = self.terminal.lock().unwrap();
+            let terminal_arc = self.ui.terminal();
+            let terminal = terminal_arc.lock().unwrap();
             (terminal.color_green(), terminal.reset_all_attributes())
         };
         self.write_on_board(format!("Welcome to {}CDMP{}!", green, reset_attributes).as_str());
@@ -136,12 +144,19 @@ impl CDMP {
         for module in self.current_modules.iter() {
             prefix += format!("{}/", module.get_name()).as_str();
         }
-        self.prompt
-            .set_prefix(prefix, &self.terminal.lock().unwrap());
+        self.ui
+            .prompt()
+            .lock()
+            .unwrap()
+            .set_prefix(prefix, &self.ui.terminal().lock().unwrap());
     }
 
     fn write_prompt(&self) {
-        self.prompt.write_prompt(&self.terminal.lock().unwrap());
+        self.ui
+            .prompt()
+            .lock()
+            .unwrap()
+            .write_prompt(&self.ui.terminal().lock().unwrap());
     }
 
     /**
@@ -177,7 +192,12 @@ impl CDMP {
             // print the prompt
             self.write_prompt(); // this flushes already
 
-            let prompt_event = self.prompt.next_event(self.terminal.clone());
+            let prompt_event = self
+                .ui
+                .prompt()
+                .lock()
+                .unwrap()
+                .next_event(self.ui.terminal());
             match prompt_event {
                 PromptEvent::Error(err) => {
                     self.write_error_on_board(
@@ -272,8 +292,12 @@ impl CDMP {
         let children_modules = self.current_modules.last().unwrap().get_children();
         self.write_on_board("Available children modules:");
         let (green, reset_attributes) = {
-            let terminal = self.terminal.lock().unwrap();
-            (terminal.color_green(), terminal.reset_all_attributes())
+            let terminal = self.ui.terminal();
+            let locked_terminal = terminal.lock().unwrap();
+            (
+                locked_terminal.color_green(),
+                locked_terminal.reset_all_attributes(),
+            )
         };
         for child in children_modules {
             self.write_on_board(
@@ -291,8 +315,12 @@ impl CDMP {
 
     fn print_module_help(&self, module: &Rc<dyn Module>) {
         let (green, reset_attributes) = {
-            let terminal = self.terminal.lock().unwrap();
-            (terminal.color_green(), terminal.reset_all_attributes())
+            let terminal = self.ui.terminal();
+            let locked_terminal = terminal.lock().unwrap();
+            (
+                locked_terminal.color_green(),
+                locked_terminal.reset_all_attributes(),
+            )
         };
         self.write_on_board(
             format!(
@@ -355,6 +383,18 @@ fn main() {
     cdmp.run();
     // if we are over here, we are done
     println!();
-    println!("Thanks for using CDMP");
+    let (green, reset_all_attributes, clear_line_to_the_right) = {
+        let terminal = cdmp.ui.terminal();
+        let locked_terminal = terminal.lock().unwrap();
+        (
+            locked_terminal.color_green(),
+            locked_terminal.reset_all_attributes(),
+            locked_terminal.clear_line_to_the_right(),
+        )
+    };
+    println!(
+        "Thanks for using {}CDMP{}{}",
+        green, reset_all_attributes, clear_line_to_the_right
+    );
     ui::terminal::unset();
 }
