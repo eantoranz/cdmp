@@ -167,6 +167,14 @@ impl Player {
         Ok(())
     }
 
+    pub fn play_pause(&mut self) -> Result<(), String> {
+        if self.stopped || self.paused {
+            self.play()
+        } else {
+            Ok(self.pause())
+        }
+    }
+
     pub fn play(&mut self) -> Result<(), String> {
         debug!("Running play()");
         // were we playing already?

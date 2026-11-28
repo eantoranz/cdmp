@@ -15,12 +15,14 @@ pub enum PromptEvent {
     Error(String),
     KeyPressed(String, char), // current content of buffer (after processing), key that was pressed
     NewLine(String),
+    Shortcut(char),
 }
 
 pub struct Prompt {
     history: Vec<Buffer>, // current buffer is what is pointed to by history_index
     history_index: usize, // 0 is last item, 1 = one before last, 2 = 2 before last, and so on
     prefix: String,
+    shortcuts: Vec<char>,
 }
 
 impl Prompt {
@@ -29,7 +31,12 @@ impl Prompt {
             history: vec![Buffer::new()],
             history_index: 0,
             prefix: String::new(),
+            shortcuts: vec![],
         }
+    }
+
+    pub fn set_shortcuts(&mut self, shortcuts: Vec<char>) {
+        self.shortcuts = shortcuts;
     }
 
     fn read_char(&mut self) -> Result<char, String> {
@@ -112,6 +119,11 @@ impl Prompt {
                 PromptEvent::Error(format!("Error reading from stdin: {}", err))
             }
             Ok(char) => {
+                for shortcut in self.shortcuts.clone() {
+                    if shortcut == char {
+                        return PromptEvent::Shortcut(char);
+                    }
+                }
                 match char {
                     '\u{8}' => {
                         // backspace

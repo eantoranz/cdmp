@@ -55,6 +55,21 @@ impl UI {
     pub fn terminal(&self) -> Arc<Mutex<Terminal>> {
         self.terminal.clone()
     }
+
+    pub fn set_shortcuts(&self, shortcuts: Vec<(char, String, String)>) {
+        let terminal = self.terminal.lock().unwrap();
+        self.board.lock().unwrap().set_shortcuts(
+            shortcuts
+                .iter()
+                .map(|it| (it.1.clone(), it.2.clone()))
+                .collect(),
+            &terminal,
+        );
+        self.prompt
+            .lock()
+            .unwrap()
+            .set_shortcuts(shortcuts.iter().map(|it| it.0).collect());
+    }
 }
 
 impl Drop for UI {
