@@ -1,4 +1,5 @@
 #![feature(str_split_remainder)]
+#![feature(str_as_str)]
 /*
  * Copyright (c) 2026 Edmundo Carmona Antoranz
  * Released under the terms of GPLv3
@@ -15,6 +16,8 @@ mod args;
 mod modules;
 mod player;
 mod ui;
+
+pub mod tests;
 
 use crate::args::Args;
 use crate::modules::Module;
@@ -205,6 +208,19 @@ impl CDMP {
                     );
                 }
                 PromptEvent::KeyPressed(_s, _c) => self.write_prompt(),
+                PromptEvent::Tab(prompt) => {
+                    match CDMP::autocomplete(self.current_modules.clone(), prompt) {
+                        Ok(options) => {
+                            if options.len() > 1 {
+                                self.write_on_board(options.join(" ").as_str());
+                            }
+                            self.ui.prompt().lock().unwrap().set_autocomplete(options);
+                        }
+                        Err(err) => self.write_error_on_board(
+                            format!("Error triggering autocomplete: {}", err).as_str(),
+                        ),
+                    }
+                }
                 PromptEvent::NewLine(command) => {
                     self.write_on_board(command.as_str());
                     debug!("Command from prompt: {}", command);
@@ -366,6 +382,50 @@ impl CDMP {
                 .as_str(),
             );
         }
+    }
+
+    fn autocomplete(
+        current_modules: Vec<Rc<dyn Module>>,
+        prompt: String,
+    ) -> Result<Vec<String>, String> {
+        // first catches to avoid easy problems
+        if current_modules.is_empty() {
+            // this should not happen but just in case
+            return Ok(vec![]);
+        }
+        let trimmed_prompt = prompt.trim();
+        // do we have a command already
+        let pieces = shellwords::split(&trimmed_prompt).or_else(|err| Err(err.to_string()))?;
+        if pieces.len() <= 1 {
+            // not much has been written
+            // do we have at least a command?
+            let mut res = vec![];
+            if pieces.is_empty() || prompt.chars().last().unwrap() != ' ' {
+                let command_piece = match pieces.is_empty() {
+                    true => "",
+                    false => pieces[0].as_str(),
+                };
+                // we are on the command.... let's see what are the current options
+                for module in current_modules.iter().rev() {
+                    // commands going backwards
+                    for command in module.get_commands() {
+                        if command.get_keyword().starts_with(command_piece) {
+                            // this is a possibility
+                            res.push(command.get_keyword().to_string());
+                        }
+                    }
+                }
+                // let's also add the children modules of the current module
+                for child_module in current_modules.iter().last().unwrap().get_children() {
+                    if child_module.get_name().starts_with(command_piece) {
+                        res.push(child_module.get_name().to_string());
+                    }
+                }
+            }
+            res.sort();
+            return Ok(res);
+        }
+        Ok(vec![])
     }
 }
 
