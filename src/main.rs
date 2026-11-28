@@ -9,8 +9,8 @@
 use env_logger::Env;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
-use std::thread;
 use std::time::Duration;
+use std::{fs, thread};
 
 mod args;
 mod modules;
@@ -396,36 +396,76 @@ impl CDMP {
         let trimmed_prompt = prompt.trim();
         // do we have a command already
         let pieces = shellwords::split(&trimmed_prompt).or_else(|err| Err(err.to_string()))?;
-        if pieces.len() <= 1 {
-            // not much has been written
-            // do we have at least a command?
-            let mut res = vec![];
-            if pieces.is_empty() || prompt.chars().last().unwrap() != ' ' {
-                let command_piece = match pieces.is_empty() {
-                    true => "",
-                    false => pieces[0].as_str(),
-                };
-                // we are on the command.... let's see what are the current options
-                for module in current_modules.iter().rev() {
-                    // commands going backwards
-                    for command in module.get_commands() {
-                        if command.get_keyword().starts_with(command_piece) {
-                            // this is a possibility
-                            res.push(command.get_keyword().to_string());
-                        }
-                    }
-                }
-                // let's also add the children modules of the current module
-                for child_module in current_modules.iter().last().unwrap().get_children() {
-                    if child_module.get_name().starts_with(command_piece) {
-                        res.push(child_module.get_name().to_string());
+        // do we have at least a command?
+        let mut res = vec![];
+        if pieces.is_empty() || pieces.len() == 1 && prompt.chars().last().unwrap() != ' ' {
+            // writing the command
+            let command_piece = match pieces.is_empty() {
+                true => "",
+                false => pieces[0].as_str(),
+            };
+            // we are on the command.... let's see what are the current options
+            for module in current_modules.iter().rev() {
+                // commands going backwards
+                for command in module.get_commands() {
+                    if command.get_keyword().starts_with(command_piece) {
+                        // this is a possibility
+                        res.push(command.get_keyword().to_string());
                     }
                 }
             }
-            res.sort();
-            return Ok(res);
+            // let's also add the children modules of the current module
+            for child_module in current_modules.iter().last().unwrap().get_children() {
+                if child_module.get_name().starts_with(command_piece) {
+                    res.push(child_module.get_name().to_string());
+                }
+            }
+        } else {
+            // there is at least a command _and_ we got a tab
+            let path = if pieces.len() == 1 {
+                // starting to write first argument after writing the command
+                // we should list everything from what we have in the current directory
+                "./"
+            } else if prompt.chars().last().unwrap() == ' ' {
+                // FIXME I guess this will not be happy to work with strings that had "\ "
+                "./"
+            } else {
+                // a path is being written right now
+                pieces.last().unwrap()
+            };
+            // let's list what we have in this path
+
+            let directory = if path.ends_with('/') {
+                path
+            } else {
+                let metadata = fs::metadata(path);
+                let is_directory = metadata.map(|md| md.is_dir()).unwrap_or(false);
+                if is_directory {
+                    path
+                } else {
+                    // let's get the last position of /
+                    let last_index_slash = path.rfind('/').unwrap_or(path.len() - 1);
+                    path[..last_index_slash].as_str()
+                }
+            };
+
+            match fs::read_dir(directory) {
+                Ok(dir) => {
+                    for file in dir {
+                        let item_path = file.unwrap().path().as_path().display().to_string();
+                        if !item_path.starts_with(path) {
+                            continue;
+                        }
+                        res.push(item_path);
+                    }
+                }
+                Err(_) => {
+                    // failed to read, it's ok, we do not add anything to autocomplete
+                }
+            }
         }
-        Ok(vec![])
+        res.sort();
+        Ok(res)
     }
 }
 
