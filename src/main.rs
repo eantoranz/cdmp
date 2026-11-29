@@ -112,19 +112,26 @@ impl CDMP {
         });
     }
 
+    fn process_shortcut(&self, shortcut: char) -> Result<(), String> {
+        match shortcut {
+            '\u{10}' => self.player.lock().unwrap().play_pause(), // ^P
+            '\u{12}' => self.player.lock().unwrap().prev(),       // ^R
+            '\u{14}' => self.player.lock().unwrap().next(),       // ^T
+            '\u{15}' => Ok(self.player.lock().unwrap().stop()),   // ^U
+            '\u{17}' => Ok(self.print_help()),                    // ^W
+            _ => Err(format!("Unknown shurtcut: {}", shortcut)),
+        }
+    }
+
     fn run(&mut self) {
-        let shortcuts: Vec<(String, String)> = vec![
-            ("^R".into(), "Previous".into()),
-            ("^T".into(), "Next".into()),
-            ("^P".into(), "Play/Pause".into()),
-            ("^S".into(), "Stop".into()),
-            ("^H".into(), "Help".into()),
+        let shortcuts: Vec<(char, String, String)> = vec![
+            ('\u{10}', "^P".into(), "Play/Pause".into()),
+            ('\u{12}', "^R".into(), "Previous".into()), // TODO can we connect with the _real_ action we want to carry out?
+            ('\u{14}', "^T".into(), "Next".into()),
+            ('\u{15}', "^U".into(), "Stop".into()),
+            ('\u{17}', "^W".into(), "Help".into()),
         ];
-        self.ui
-            .board()
-            .lock()
-            .unwrap()
-            .set_shortcuts(shortcuts, &self.ui.terminal().lock().unwrap());
+        self.ui.set_shortcuts(shortcuts);
         let (green, reset_attributes) = {
             let terminal_arc = self.ui.terminal();
             let terminal = terminal_arc.lock().unwrap();
@@ -224,6 +231,10 @@ impl CDMP {
                         ),
                     }
                 }
+                PromptEvent::Shortcut(shortcut) => match self.process_shortcut(shortcut) {
+                    Ok(_) => (),
+                    Err(err) => self.write_error_on_board(err.as_str()),
+                },
                 PromptEvent::NewLine(command) => {
                     self.write_on_board(command.as_str());
                     debug!("Command from prompt: {}", command);
@@ -301,7 +312,6 @@ impl CDMP {
             }
         }
     }
-
     fn print_help(&self) {
         // we print the help of all the modules that are loaded at the moment
         for module in self.current_modules.iter() {
