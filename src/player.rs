@@ -26,7 +26,7 @@ pub struct CdmpTrack {
 
 impl CdmpTrack {
     pub fn new(filename: String) -> Result<Self, String> {
-        let f = Probe::open(filename.clone()).unwrap();
+        let f = Probe::open(filename.clone()).or_else(|err| Err(err.to_string()))?;
         let tagged_file = f.read().or_else(|e| Err(e.to_string()))?;
         let (artist, title) = match tagged_file
             .primary_tag()

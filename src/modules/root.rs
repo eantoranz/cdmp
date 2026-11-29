@@ -8,8 +8,8 @@ use crate::CDMP;
 use crate::modules::playlist::Playlist;
 use crate::modules::{Module, ModuleCommand};
 use crate::player::CdmpTrack;
-use clap::Parser;
-use std::path::PathBuf;
+use glob::glob;
+use std::fs::metadata;
 use std::rc::Rc;
 use std::slice::Iter;
 
@@ -31,32 +31,56 @@ struct HelpCommand {}
 
 struct ExitCommand {}
 
-#[derive(Parser, Debug)]
-#[command(no_binary_name = true)]
-struct CommandArgs {
-    #[arg(required = false, help = "Files to add")]
-    pub files: Vec<PathBuf>,
-}
-
 impl ModuleCommand for AddFileCommand {
     fn get_keyword(&self) -> &str {
         "add"
     }
 
     fn process_params(&self, cdmp: &mut CDMP, params: Iter<String>) -> Result<(), String> {
-        let parsed_params = CommandArgs::try_parse_from(params).or_else(|e| Err(e.to_string()))?;
+        let mut parsed_params: Vec<String> = vec![];
+        for param in params {
+            let mut use_orig_param = true; // if there is no globbing involved, we use the original filename
+            if let Some(_) = param.find('*') {
+                // not the only option but let's keep it simple for the time being
+                // there is some globbing involved
+                if let Ok(glob_result) = glob(param) {
+                    for entry in glob_result {
+                        if let Ok(path) = entry {
+                            use_orig_param = false;
+                            parsed_params.push(path.to_str().unwrap().to_string());
+                        }
+                    }
+                }
+            }
+            if use_orig_param {
+                parsed_params.push(param.to_string());
+            }
+        }
 
         let mut tracks = vec![];
-        for file in parsed_params.files.iter() {
-            let filename = file.display().to_string();
-            match CdmpTrack::new(filename.clone()) {
+        for file in parsed_params.iter() {
+            match metadata(file) {
+                Ok(metadata) => {
+                    if !metadata.is_file() {
+                        continue;
+                    }
+                }
+                Err(err) => {
+                    // could not get metadata for file
+                    cdmp.write_error_on_board(
+                        format!("Could not get FS metadata for file {}: {}", file, err).as_str(),
+                    );
+                    continue;
+                }
+            }
+            match CdmpTrack::new(file.clone()) {
                 Ok(track) => {
                     tracks.push(track);
                 }
                 Err(err) => cdmp.write_error_on_board(
                     format!(
                         "Error loading track from filename {}: {}",
-                        filename,
+                        file,
                         err.as_str()
                     )
                     .as_str(),
