@@ -9,6 +9,7 @@ use crate::ui::prompt::Prompt;
 use crate::ui::terminal::Terminal;
 use std::sync::{Arc, Mutex};
 
+pub mod autocomplete;
 pub mod board;
 pub mod prompt;
 pub mod terminal;

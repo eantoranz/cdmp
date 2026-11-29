@@ -4,4 +4,4 @@
  *
  * Released as part of cdmp
  */
-mod main;
+pub mod ui;
