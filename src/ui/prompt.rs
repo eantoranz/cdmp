@@ -4,8 +4,10 @@
  *
  * Released as part of cdmp
  */
+use crate::ui::autocomplete::AutocompleteItem;
 use crate::ui::terminal::Terminal;
 use log::trace;
+use shellwords::escape;
 use std::io;
 use std::io::{Read, Write, stdout};
 use std::sync::{Arc, Mutex};
@@ -15,6 +17,7 @@ pub enum PromptEvent {
     Error(String),
     KeyPressed(String, char), // current content of buffer (after processing), key that was pressed
     NewLine(String),
+    Tab(String), // string is the current content of the prompt
 }
 
 pub struct Prompt {
@@ -121,7 +124,7 @@ impl Prompt {
                         }
                     }
                     '\u{9}' => {
-                        // TAB
+                        return PromptEvent::Tab(self.history[self.history_index].to_string());
                     }
                     '\u{a}' => {
                         let orig_command = self.history[self.history_index].to_string();
@@ -189,6 +192,46 @@ impl Prompt {
                     }
                 };
                 PromptEvent::KeyPressed(self.history[self.history_index].to_string(), char)
+            }
+        }
+    }
+
+    pub fn common_root(word1: String, word2: String) -> String {
+        let mut i = 0;
+        let mut res = vec![];
+        let chars1 = word1.chars().collect::<Vec<char>>();
+        let chars2 = word2.chars().collect::<Vec<char>>();
+        while i < chars1.len() && i < chars2.len() && chars1[i] == chars2[i] {
+            res.push(chars1[i]);
+            i += 1;
+        }
+        res.iter().cloned().collect::<String>()
+    }
+
+    pub fn set_autocomplete(&mut self, options: Vec<AutocompleteItem>) {
+        if options.len() > 0 {
+            // is there a common root
+            let last_word = shellwords::split(self.history[self.history_index].as_str())
+                .unwrap()
+                .last()
+                .map(|s| s.to_string())
+                .unwrap_or("".to_string());
+            let mut common_root = options[0].name.clone();
+            for option in options[1..].iter() {
+                common_root = Prompt::common_root(common_root, option.name.clone());
+            }
+            if common_root.len() > 0 && common_root.len() > last_word.len() {
+                // let's add to the prompt the parts that are common _past_ the last_word
+                self.history[self.history_index]
+                    .insert(escape(common_root[last_word.len()..].as_str()).as_str());
+            }
+            if options.len() == 1 {
+                let option = &options[0];
+                if option.is_directory {
+                    self.history[self.history_index].insert_char('/')
+                } else {
+                    self.history[self.history_index].insert_char(' ');
+                }
             }
         }
     }

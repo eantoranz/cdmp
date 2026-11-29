@@ -15,18 +15,21 @@ use std::sync::{Arc, Mutex};
  */
 pub struct Board {
     state: String,
+    shortcuts: Vec<(String, String)>,
 }
 
 impl Board {
     pub fn new() -> Board {
         /*
-         * setting up "the board" space, line before last is "state",
-         * the last line is the prompt. The space before them is where
+         * setting up "the board" space, 2 lines before last is "state",
+         * line before last is the prompt
+         * the last line is the shortcuts. The space before them is where
          * we will show messages.
          */
-        print!("{}", "\n".repeat(2));
+        print!("{}", "\n".repeat(3));
         Board {
             state: "Stopped".to_string(),
+            shortcuts: vec![],
         }
     }
 
@@ -45,10 +48,41 @@ impl Board {
         stdout().flush().unwrap();
     }
 
+    pub fn raw_shortcuts(&self, terminal: &Terminal) -> String {
+        let green = terminal.color_green();
+        let reset_all_attributes = terminal.reset_all_attributes();
+        let mut res = "".to_string();
+        for (shortcut, description) in self.shortcuts.clone() {
+            res.push_str(
+                format!(
+                    "{}{}{}:{} ",
+                    green, shortcut, reset_all_attributes, description
+                )
+                .as_str(),
+            );
+        }
+        res
+    }
+
+    pub fn set_shortcuts(&mut self, shortcuts: Vec<(String, String)>, terminal: &Terminal) {
+        print!("{}", terminal.save_cursor_position());
+        // refresh shortcuts
+        self.shortcuts = shortcuts;
+        print!(
+            "{}{}{}{}",
+            terminal.move_cursor_down(1),
+            terminal.goto_start_of_line(),
+            self.raw_shortcuts(terminal),
+            terminal.clear_line_to_the_right(),
+        );
+        print!("{}", terminal.restore_cursor_position());
+        stdout().flush().unwrap();
+    }
+
     pub fn write_raw(&self, message: &str, terminal: Arc<Mutex<Terminal>>) {
         let terminal = terminal.lock().unwrap();
-        println!(
-            "{}{}{}{}\n{}{}",
+        print!(
+            "{}{}{}{}\n{}{}\n\n{}{}{}{}{}",
             // go up one line (to state line)
             terminal.move_cursor_up(1),
             terminal.goto_start_of_line(),
@@ -56,7 +90,15 @@ impl Board {
             terminal.clear_line_to_the_right(),
             // there is a new line over here
             self.state,
-            terminal.clear_line_to_the_right()
+            terminal.clear_line_to_the_right(),
+            // there is a new line over here which is the position of the prompt
+            // another new line, which is position of the shortcuts
+            self.raw_shortcuts(&terminal),
+            terminal.clear_line_to_the_right(),
+            // now we go up 1 line to write the prompt
+            terminal.move_cursor_up(1),
+            terminal.goto_start_of_line(),
+            terminal.clear_line_to_the_right(),
         );
     }
 

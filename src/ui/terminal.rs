@@ -48,6 +48,10 @@ impl Terminal {
         format!("\x1b[{}A", lines)
     }
 
+    pub fn move_cursor_down(&self, lines: usize) -> String {
+        format!("\x1b[{}B", lines)
+    }
+
     pub fn clear_line_to_the_right(&self) -> String {
         "\x1b[0K".to_string()
     }
