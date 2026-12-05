@@ -21,6 +21,7 @@ pub mod tests;
 
 use crate::args::Args;
 use crate::modules::Module;
+use crate::modules::config::Config;
 use crate::modules::root::RootModule;
 use crate::player::{CdmpTrack, Player, PlayerState};
 use crate::ui::UI;
@@ -37,6 +38,7 @@ struct CDMP {
     current_modules: Vec<Rc<dyn Module>>,
     ui: UI,
     player: Arc<Mutex<Player>>,
+    config: Config,
     quitting: Arc<Mutex<bool>>,
 }
 
@@ -45,12 +47,14 @@ impl CDMP {
         let args = Args::parse();
         let current_modules: Vec<Rc<dyn Module>> = vec![RootModule::new()];
         let player = Player::new();
-        let ui: UI = UI::new();
+        let config = Config::new();
+        let ui: UI = UI::new(config.get_history());
         CDMP {
             args,
             current_modules,
             ui,
             player,
+            config,
             quitting: Arc::new(Mutex::new(false)),
         }
     }
@@ -145,9 +149,15 @@ impl CDMP {
             )
             .as_str(),
         );
+
         info!("Running CDMP");
         self.run_state_tracker();
         self.exec_modules();
+
+        // we are going out now
+        self.config
+            .set_history(self.ui.prompt().lock().unwrap().get_history());
+        self.config.save().unwrap()
     }
 
     fn refresh_prompt_prefix(&mut self) {

@@ -4,6 +4,7 @@
  *
  * Released as part of cdmp
  */
+pub mod config;
 mod playlist;
 pub mod root;
 
