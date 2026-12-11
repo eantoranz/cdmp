@@ -273,9 +273,9 @@ impl Prompt {
         print!(
             "{}{}{}{}:{}{}",
             terminal.goto_start_of_line(),
-            terminal.color_green(),
+            Terminal::color_green(),
             self.prefix,
-            terminal.reset_all_attributes(),
+            Terminal::reset_all_attributes(),
             self.history[self.history_index],
             terminal.clear_line_to_the_right()
         );

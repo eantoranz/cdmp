@@ -48,15 +48,16 @@ impl Board {
         stdout().flush().unwrap();
     }
 
-    pub fn raw_shortcuts(&self, terminal: &Terminal) -> String {
-        let green = terminal.color_green();
-        let reset_all_attributes = terminal.reset_all_attributes();
+    pub fn raw_shortcuts(&self) -> String {
         let mut res = "".to_string();
         for (shortcut, description) in self.shortcuts.clone() {
             res.push_str(
                 format!(
                     "{}{}{}:{} ",
-                    green, shortcut, reset_all_attributes, description
+                    Terminal::color_green(),
+                    shortcut,
+                    Terminal::reset_all_attributes(),
+                    description
                 )
                 .as_str(),
             );
@@ -72,7 +73,7 @@ impl Board {
             "{}{}{}{}",
             terminal.move_cursor_down(1),
             terminal.goto_start_of_line(),
-            self.raw_shortcuts(terminal),
+            self.raw_shortcuts(),
             terminal.clear_line_to_the_right(),
         );
         print!("{}", terminal.restore_cursor_position());
@@ -93,7 +94,7 @@ impl Board {
             terminal.clear_line_to_the_right(),
             // there is a new line over here which is the position of the prompt
             // another new line, which is position of the shortcuts
-            self.raw_shortcuts(&terminal),
+            self.raw_shortcuts(),
             terminal.clear_line_to_the_right(),
             // now we go up 1 line to write the prompt
             terminal.move_cursor_up(1),
@@ -107,12 +108,14 @@ impl Board {
     }
 
     pub fn write_error(&self, message: &str, terminal: Arc<Mutex<Terminal>>) -> () {
-        let (red, reset_all_attributes) = {
-            let terminal = terminal.lock().unwrap();
-            (terminal.color_red(), terminal.reset_all_attributes())
-        };
         self.write_raw(
-            format!("{}{}{}", red, message, reset_all_attributes).as_str(),
+            format!(
+                "{}{}{}",
+                Terminal::color_red(),
+                message,
+                Terminal::reset_all_attributes()
+            )
+            .as_str(),
             terminal,
         );
     }

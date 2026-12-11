@@ -26,6 +26,7 @@ use crate::modules::root::RootModule;
 use crate::player::{CdmpTrack, Player, PlayerState};
 use crate::ui::UI;
 use crate::ui::autocomplete::autocomplete;
+use crate::ui::terminal::Terminal;
 use clap::Parser;
 use log::{debug, info, trace};
 use ui::prompt::PromptEvent;
@@ -136,16 +137,19 @@ impl CDMP {
             ('\u{17}', "^W".into(), "Help".into()),
         ];
         self.ui.set_shortcuts(shortcuts);
-        let (green, reset_attributes) = {
-            let terminal_arc = self.ui.terminal();
-            let terminal = terminal_arc.lock().unwrap();
-            (terminal.color_green(), terminal.reset_all_attributes())
-        };
-        self.write_on_board(format!("Welcome to {}CDMP{}!", green, reset_attributes).as_str());
+        self.write_on_board(
+            format!(
+                "Welcome to {}CDMP{}!",
+                Terminal::color_green(),
+                Terminal::reset_all_attributes()
+            )
+            .as_str(),
+        );
         self.write_on_board(
             format!(
                 "Submitting {}'help'{} is a good starting point.",
-                green, reset_attributes
+                Terminal::color_green(),
+                Terminal::reset_all_attributes()
             )
             .as_str(),
         );
@@ -330,21 +334,13 @@ impl CDMP {
         }
         let children_modules = self.current_modules.last().unwrap().get_children();
         self.write_on_board("Available children modules:");
-        let (green, reset_attributes) = {
-            let terminal = self.ui.terminal();
-            let locked_terminal = terminal.lock().unwrap();
-            (
-                locked_terminal.color_green(),
-                locked_terminal.reset_all_attributes(),
-            )
-        };
         for child in children_modules {
             self.write_on_board(
                 format!(
                     "{}{}{} {}",
-                    green,
+                    Terminal::color_green(),
                     child.get_name(),
-                    reset_attributes,
+                    Terminal::reset_all_attributes(),
                     child.get_description()
                 )
                 .as_str(),
@@ -353,23 +349,15 @@ impl CDMP {
     }
 
     fn print_module_help(&self, module: &Rc<dyn Module>) {
-        let (green, reset_attributes) = {
-            let terminal = self.ui.terminal();
-            let locked_terminal = terminal.lock().unwrap();
-            (
-                locked_terminal.color_green(),
-                locked_terminal.reset_all_attributes(),
-            )
-        };
         self.write_on_board(
             format!(
                 "Module {}{}{} help: {}{}{}",
-                green,
+                Terminal::color_green(),
                 module.get_name(),
-                reset_attributes,
-                green,
+                Terminal::reset_all_attributes(),
+                Terminal::color_green(),
                 module.get_description(),
-                reset_attributes
+                Terminal::reset_all_attributes(),
             )
             .as_str(),
         );
@@ -396,9 +384,9 @@ impl CDMP {
             self.write_on_board(
                 format!(
                     "{}{}{}{}{}",
-                    green,
+                    Terminal::color_green(),
                     help_key,
-                    reset_attributes,
+                    Terminal::reset_all_attributes(),
                     " ".repeat(max_key_length - help_key.len() + 1),
                     help.1
                 )
@@ -421,17 +409,10 @@ fn main() {
     cdmp.run();
     // if we are over here, we are done
     println!();
-    let (green, reset_all_attributes, clear_line_to_the_right) = {
-        let terminal = cdmp.ui.terminal();
-        let locked_terminal = terminal.lock().unwrap();
-        (
-            locked_terminal.color_green(),
-            locked_terminal.reset_all_attributes(),
-            locked_terminal.clear_line_to_the_right(),
-        )
-    };
     println!(
         "Thanks for using {}CDMP{}{}",
-        green, reset_all_attributes, clear_line_to_the_right
+        Terminal::color_green(),
+        Terminal::reset_all_attributes(),
+        cdmp.ui.terminal().lock().unwrap().clear_line_to_the_right()
     );
 }
