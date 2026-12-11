@@ -5,6 +5,7 @@
  * Released as part of cdmp
  */
 use crate::CDMP;
+use crate::modules::config::ConfigModule;
 use crate::modules::playlist::Playlist;
 use crate::modules::{Module, ModuleCommand};
 use crate::player::CdmpTrack;
@@ -255,6 +256,6 @@ impl Module for RootModule {
     }
 
     fn get_children(&self) -> Vec<Rc<dyn Module>> {
-        vec![Playlist::new()]
+        vec![Playlist::new(), ConfigModule::new()]
     }
 }
