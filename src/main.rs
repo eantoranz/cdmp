@@ -13,6 +13,7 @@ use std::thread;
 use std::time::Duration;
 
 mod args;
+mod library;
 mod modules;
 mod player;
 mod ui;
@@ -20,6 +21,7 @@ mod ui;
 pub mod tests;
 
 use crate::args::Args;
+use crate::library::Library;
 use crate::modules::Module;
 use crate::modules::config::Config;
 use crate::modules::root::RootModule;
@@ -39,6 +41,7 @@ struct CDMP {
     current_modules: Vec<Rc<dyn Module>>,
     ui: UI,
     player: Arc<Mutex<Player>>,
+    library: Library,
     config: Config,
     quitting: Arc<Mutex<bool>>,
 }
@@ -50,11 +53,13 @@ impl CDMP {
         let player = Player::new();
         let config = Config::new();
         let ui: UI = UI::new(config.get_history());
+        let library = Library::new();
         CDMP {
             args,
             current_modules,
             ui,
             player,
+            library,
             config,
             quitting: Arc::new(Mutex::new(false)),
         }
@@ -124,14 +129,15 @@ impl CDMP {
             '\u{14}' => self.player.lock().unwrap().next(),       // ^T
             '\u{15}' => Ok(self.player.lock().unwrap().stop()),   // ^U
             '\u{17}' => Ok(self.print_help()),                    // ^W
-            _ => Err(format!("Unknown shurtcut: {}", shortcut)),
+            _ => Err(format!("Unknown shortcut: {}", shortcut)),
         }
     }
 
     fn run(&mut self) {
         let shortcuts: Vec<(char, String, String)> = vec![
+            // TODO can we connect with the _real_ actions we want to carry out instead of having separate handlers?
             ('\u{10}', "^P".into(), "Play/Pause".into()),
-            ('\u{12}', "^R".into(), "Previous".into()), // TODO can we connect with the _real_ action we want to carry out?
+            ('\u{12}', "^R".into(), "Previous".into()),
             ('\u{14}', "^T".into(), "Next".into()),
             ('\u{15}', "^U".into(), "Stop".into()),
             ('\u{17}', "^W".into(), "Help".into()),
@@ -152,6 +158,19 @@ impl CDMP {
                 Terminal::reset_all_attributes()
             )
             .as_str(),
+        );
+
+        self.write_on_board("Loading music files in library");
+        for directory in self.config.get_music_directories() {
+            self.library.add_directory(directory).unwrap_or_else(|err| {
+                self.write_error_on_board(
+                    format!("Error adding directory into music library: {}", err).as_str(),
+                );
+            })
+        }
+        self.write_on_board("Finished loading music files in library");
+        self.write_on_board(
+            format!("Total music files in library: {}", self.library.len()).as_str(),
         );
 
         info!("Running CDMP");
