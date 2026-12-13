@@ -1,5 +1,6 @@
-# IDEs
-.idea
+# anything that is hidden
+.*
+!.gitignore
 
 # cargo standard stuff
 /target
