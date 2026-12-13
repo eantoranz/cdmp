@@ -63,6 +63,7 @@ impl ModuleCommand for AddMusicDirectories {
         for directory in params {
             match cdmp.config.add_music_directory(directory.clone()) {
                 Ok(_) => {
+                    cdmp.library.add_directory(directory.clone()).unwrap();
                     cdmp.write_on_board(format!("Added music directory {}", directory).as_str())
                 }
                 Err(err) => cdmp.write_error_on_board(
@@ -89,6 +90,7 @@ impl ModuleCommand for RemoveMusicDirectories {
         for directory in params {
             match cdmp.config.remove_music_directory(directory.clone()) {
                 Ok(_) => {
+                    cdmp.library.remove_directory(directory.clone());
                     cdmp.write_on_board(format!("Removed music directory {}", directory).as_str())
                 }
                 Err(err) => cdmp.write_error_on_board(

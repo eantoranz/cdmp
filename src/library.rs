@@ -108,6 +108,16 @@ impl Library {
         LibraryDirectory::new(directory).and_then(|dir| Ok(self.directories.push(dir)))
     }
 
+    pub fn remove_directory(&mut self, directory: String) {
+        if let Some(position) = self
+            .directories
+            .iter()
+            .position(|dir| dir.directory == directory)
+        {
+            self.directories.remove(position);
+        }
+    }
+
     pub fn len(&self) -> usize {
         self.directories.iter().map(|d| d.files.len()).sum()
     }
