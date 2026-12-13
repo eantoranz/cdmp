@@ -222,7 +222,7 @@ impl Player {
     }
 
     pub fn clear(&mut self) {
-        self.player.clear();
+        self.player.stop(); // clears the source
         self.stopped = true;
         self.paused = false;
         self.playlist.clear();

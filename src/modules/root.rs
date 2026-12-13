@@ -8,7 +8,7 @@ use crate::CDMP;
 use crate::modules::config::ConfigModule;
 use crate::modules::playlist::Playlist;
 use crate::modules::{Module, ModuleCommand};
-use crate::player::CdmpTrack;
+use crate::player::{CdmpTrack, PlayerState};
 use glob::glob;
 use std::fs::metadata;
 use std::rc::Rc;
@@ -226,24 +226,48 @@ impl ModuleCommand for SearchCommand {
     }
 
     fn process_params(&self, cdmp: &mut CDMP, params: Iter<String>) -> Result<(), String> {
+        let add = params.clone().any(|x| x == "--add");
+        let replace = params.clone().any(|x| x == "--replace");
+        if add && replace {
+            return Err("Cannot use --add and --replace at the same time".to_string());
+        }
         let res = cdmp.library.search(params.cloned().collect::<Vec<_>>());
+        if add || replace {
+            let mut player = cdmp.player.lock().unwrap();
+            let is_playing = match player.get_state() {
+                PlayerState::Playing(_, _) => true,
+                _ => false,
+            };
+            if replace {
+                player.clear();
+            }
+            for track in res.clone() {
+                player.add_to_playlist(track)
+            }
+            if is_playing {
+                player.play().unwrap_or_else(|err| {
+                    cdmp.write_error_on_board(format!("Could not start player: {}", err).as_str())
+                })
+            }
+        }
         let res_len = res.len();
-        for track in res {
+        for track in res.clone() {
             cdmp.write_on_board(
                 format!(
                     "track: {} - {} ({})",
                     track.artist.unwrap_or("Unknown Artist".into()),
-                    track.title.unwrap_or("Unknown title".into()),
+                    track.title.unwrap_or("Unknown Title".into()),
                     track.filename
                 )
                 .as_str(),
             );
         }
-        Ok(cdmp.write_on_board(format!("Search results: {} files", res_len).as_str()))
+        cdmp.write_on_board(format!("Search results: {} files", res_len).as_str());
+        Ok(())
     }
 
     fn get_help(&self) -> (&str, &str) {
-        ("", "search music library")
+        ("[--add] [--replace]", "search music library")
     }
 }
 

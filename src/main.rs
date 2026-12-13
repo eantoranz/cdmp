@@ -172,6 +172,7 @@ impl CDMP {
         self.write_on_board(
             format!("Total music files in library: {}", self.library.len()).as_str(),
         );
+        self.write_on_board("");
 
         info!("Running CDMP");
         self.run_state_tracker();
@@ -269,7 +270,15 @@ impl CDMP {
                     Err(err) => self.write_error_on_board(err.as_str()),
                 },
                 PromptEvent::NewLine(command) => {
-                    self.write_on_board(command.as_str());
+                    self.write_on_board(
+                        format!(
+                            "Command: {}{}{}",
+                            Terminal::color_green(),
+                            command,
+                            Terminal::reset_all_attributes()
+                        )
+                        .as_str(),
+                    );
                     debug!("Command from prompt: {}", command);
                     match shellwords::split(command.as_str()) {
                         Err(e) => {
@@ -280,6 +289,7 @@ impl CDMP {
                         Ok(pieces) => {
                             if pieces.is_empty() {
                                 self.write_error_on_board("No command provided");
+                                self.write_on_board("")
                             } else {
                                 let mut result: Option<Result<(), String>> = None;
                                 let action = pieces[0].clone();
@@ -419,9 +429,6 @@ fn setup_logger() {
     env_logger::Builder::from_env(Env::default()).init();
 }
 
-/**
- * Read input from user until a command is specified
- */
 fn main() {
     setup_logger();
     let mut cdmp = CDMP::new();

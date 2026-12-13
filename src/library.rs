@@ -114,10 +114,13 @@ impl Library {
 
     pub fn search(&self, params: Vec<String>) -> Vec<CdmpTrack> {
         let params = params.iter().map(|p| p.to_lowercase()).collect::<Vec<_>>();
-        self.directories
+        let mut res: Vec<CdmpTrack> = self
+            .directories
             .iter()
             .map(|dir| dir.search(params.clone()))
             .flatten()
-            .collect()
+            .collect();
+        res.sort_by_key(|it| it.filename.clone());
+        res
     }
 }
