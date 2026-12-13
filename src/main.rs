@@ -13,6 +13,7 @@ use std::thread;
 use std::time::Duration;
 
 mod args;
+mod library;
 mod modules;
 mod player;
 mod ui;
@@ -20,11 +21,14 @@ mod ui;
 pub mod tests;
 
 use crate::args::Args;
+use crate::library::Library;
 use crate::modules::Module;
+use crate::modules::config::Config;
 use crate::modules::root::RootModule;
 use crate::player::{CdmpTrack, Player, PlayerState};
 use crate::ui::UI;
 use crate::ui::autocomplete::autocomplete;
+use crate::ui::terminal::Terminal;
 use clap::Parser;
 use log::{debug, info, trace};
 use ui::prompt::PromptEvent;
@@ -37,6 +41,8 @@ struct CDMP {
     current_modules: Vec<Rc<dyn Module>>,
     ui: UI,
     player: Arc<Mutex<Player>>,
+    library: Library,
+    config: Config,
     quitting: Arc<Mutex<bool>>,
 }
 
@@ -45,12 +51,16 @@ impl CDMP {
         let args = Args::parse();
         let current_modules: Vec<Rc<dyn Module>> = vec![RootModule::new()];
         let player = Player::new();
-        let ui: UI = UI::new();
+        let config = Config::new();
+        let ui: UI = UI::new(config.get_history());
+        let library = Library::new();
         CDMP {
             args,
             current_modules,
             ui,
             player,
+            library,
+            config,
             quitting: Arc::new(Mutex::new(false)),
         }
     }
@@ -119,35 +129,59 @@ impl CDMP {
             '\u{14}' => self.player.lock().unwrap().next(),       // ^T
             '\u{15}' => Ok(self.player.lock().unwrap().stop()),   // ^U
             '\u{17}' => Ok(self.print_help()),                    // ^W
-            _ => Err(format!("Unknown shurtcut: {}", shortcut)),
+            _ => Err(format!("Unknown shortcut: {}", shortcut)),
         }
     }
 
     fn run(&mut self) {
         let shortcuts: Vec<(char, String, String)> = vec![
+            // TODO can we connect with the _real_ actions we want to carry out instead of having separate handlers?
             ('\u{10}', "^P".into(), "Play/Pause".into()),
-            ('\u{12}', "^R".into(), "Previous".into()), // TODO can we connect with the _real_ action we want to carry out?
+            ('\u{12}', "^R".into(), "Previous".into()),
             ('\u{14}', "^T".into(), "Next".into()),
             ('\u{15}', "^U".into(), "Stop".into()),
             ('\u{17}', "^W".into(), "Help".into()),
         ];
         self.ui.set_shortcuts(shortcuts);
-        let (green, reset_attributes) = {
-            let terminal_arc = self.ui.terminal();
-            let terminal = terminal_arc.lock().unwrap();
-            (terminal.color_green(), terminal.reset_all_attributes())
-        };
-        self.write_on_board(format!("Welcome to {}CDMP{}!", green, reset_attributes).as_str());
         self.write_on_board(
             format!(
-                "Submitting {}'help'{} is a good starting point.",
-                green, reset_attributes
+                "Welcome to {}CDMP{}!",
+                Terminal::color_green(),
+                Terminal::reset_all_attributes()
             )
             .as_str(),
         );
+        self.write_on_board(
+            format!(
+                "Submitting {}'help'{} is a good starting point.",
+                Terminal::color_green(),
+                Terminal::reset_all_attributes()
+            )
+            .as_str(),
+        );
+
+        self.write_on_board("Loading music files in library");
+        for directory in self.config.get_music_directories() {
+            self.library.add_directory(directory).unwrap_or_else(|err| {
+                self.write_error_on_board(
+                    format!("Error adding directory into music library: {}", err).as_str(),
+                );
+            })
+        }
+        self.write_on_board("Finished loading music files in library");
+        self.write_on_board(
+            format!("Total music files in library: {}", self.library.len()).as_str(),
+        );
+        self.write_on_board("");
+
         info!("Running CDMP");
         self.run_state_tracker();
         self.exec_modules();
+
+        // we are going out now
+        self.config
+            .set_history(self.ui.prompt().lock().unwrap().get_history());
+        self.config.save().unwrap()
     }
 
     fn refresh_prompt_prefix(&mut self) {
@@ -236,7 +270,15 @@ impl CDMP {
                     Err(err) => self.write_error_on_board(err.as_str()),
                 },
                 PromptEvent::NewLine(command) => {
-                    self.write_on_board(command.as_str());
+                    self.write_on_board(
+                        format!(
+                            "Command: {}{}{}",
+                            Terminal::color_green(),
+                            command,
+                            Terminal::reset_all_attributes()
+                        )
+                        .as_str(),
+                    );
                     debug!("Command from prompt: {}", command);
                     match shellwords::split(command.as_str()) {
                         Err(e) => {
@@ -247,6 +289,7 @@ impl CDMP {
                         Ok(pieces) => {
                             if pieces.is_empty() {
                                 self.write_error_on_board("No command provided");
+                                self.write_on_board("")
                             } else {
                                 let mut result: Option<Result<(), String>> = None;
                                 let action = pieces[0].clone();
@@ -320,21 +363,13 @@ impl CDMP {
         }
         let children_modules = self.current_modules.last().unwrap().get_children();
         self.write_on_board("Available children modules:");
-        let (green, reset_attributes) = {
-            let terminal = self.ui.terminal();
-            let locked_terminal = terminal.lock().unwrap();
-            (
-                locked_terminal.color_green(),
-                locked_terminal.reset_all_attributes(),
-            )
-        };
         for child in children_modules {
             self.write_on_board(
                 format!(
                     "{}{}{} {}",
-                    green,
+                    Terminal::color_green(),
                     child.get_name(),
-                    reset_attributes,
+                    Terminal::reset_all_attributes(),
                     child.get_description()
                 )
                 .as_str(),
@@ -343,23 +378,15 @@ impl CDMP {
     }
 
     fn print_module_help(&self, module: &Rc<dyn Module>) {
-        let (green, reset_attributes) = {
-            let terminal = self.ui.terminal();
-            let locked_terminal = terminal.lock().unwrap();
-            (
-                locked_terminal.color_green(),
-                locked_terminal.reset_all_attributes(),
-            )
-        };
         self.write_on_board(
             format!(
                 "Module {}{}{} help: {}{}{}",
-                green,
+                Terminal::color_green(),
                 module.get_name(),
-                reset_attributes,
-                green,
+                Terminal::reset_all_attributes(),
+                Terminal::color_green(),
                 module.get_description(),
-                reset_attributes
+                Terminal::reset_all_attributes(),
             )
             .as_str(),
         );
@@ -386,9 +413,9 @@ impl CDMP {
             self.write_on_board(
                 format!(
                     "{}{}{}{}{}",
-                    green,
+                    Terminal::color_green(),
                     help_key,
-                    reset_attributes,
+                    Terminal::reset_all_attributes(),
                     " ".repeat(max_key_length - help_key.len() + 1),
                     help.1
                 )
@@ -402,26 +429,16 @@ fn setup_logger() {
     env_logger::Builder::from_env(Env::default()).init();
 }
 
-/**
- * Read input from user until a command is specified
- */
 fn main() {
     setup_logger();
     let mut cdmp = CDMP::new();
     cdmp.run();
     // if we are over here, we are done
     println!();
-    let (green, reset_all_attributes, clear_line_to_the_right) = {
-        let terminal = cdmp.ui.terminal();
-        let locked_terminal = terminal.lock().unwrap();
-        (
-            locked_terminal.color_green(),
-            locked_terminal.reset_all_attributes(),
-            locked_terminal.clear_line_to_the_right(),
-        )
-    };
     println!(
         "Thanks for using {}CDMP{}{}",
-        green, reset_all_attributes, clear_line_to_the_right
+        Terminal::color_green(),
+        Terminal::reset_all_attributes(),
+        cdmp.ui.terminal().lock().unwrap().clear_line_to_the_right()
     );
 }

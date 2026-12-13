@@ -21,16 +21,24 @@ mod autocomplete_tests {
 
     #[test]
     fn test_empty_prompt_root_module() {
-        let current_modules: Vec<Rc<dyn Module>> = vec![RootModule::new()];
+        let root_module = RootModule::new();
+        let current_modules: Vec<Rc<dyn Module>> = vec![root_module.clone()];
         let res = autocomplete(current_modules, String::from("")).unwrap();
-        assert_eq!(res.len(), 10); // all root commands + playlist are available
+        assert_eq!(
+            res.len(),
+            root_module.get_commands().len() + root_module.get_children().len()
+        ); // all root commands + children
     }
 
     #[test]
     fn test_fake_empty_prompt_root_module() {
-        let current_modules: Vec<Rc<dyn Module>> = vec![RootModule::new()];
+        let root_module = RootModule::new();
+        let current_modules: Vec<Rc<dyn Module>> = vec![root_module.clone()];
         let res = autocomplete(current_modules, String::from("   ")).unwrap();
-        assert_eq!(res.len(), 10); // all root commands + playlist are available
+        assert_eq!(
+            res.len(),
+            root_module.get_commands().len() + root_module.get_children().len()
+        ); // all root commands + children
     }
 
     #[test]

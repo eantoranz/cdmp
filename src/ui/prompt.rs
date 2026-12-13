@@ -29,13 +29,29 @@ pub struct Prompt {
 }
 
 impl Prompt {
-    pub fn new() -> Self {
+    pub fn new(history: Vec<String>) -> Self {
+        let mut history_buffer = history
+            .iter()
+            .map(|s| {
+                let mut buffer = Buffer::new();
+                buffer.insert(s.as_str());
+                buffer
+            })
+            .collect::<Vec<Buffer>>();
+        history_buffer.insert(0, Buffer::new()); // first item is empty for the user to fill
         Prompt {
-            history: vec![Buffer::new()],
+            history: history_buffer,
             history_index: 0,
             prefix: String::new(),
             shortcuts: vec![],
         }
+    }
+
+    pub fn get_history(&self) -> Vec<String> {
+        self.history
+            .iter()
+            .map(|s| s.to_string())
+            .collect::<Vec<String>>()
     }
 
     pub fn set_shortcuts(&mut self, shortcuts: Vec<char>) {
@@ -257,9 +273,9 @@ impl Prompt {
         print!(
             "{}{}{}{}:{}{}",
             terminal.goto_start_of_line(),
-            terminal.color_green(),
+            Terminal::color_green(),
             self.prefix,
-            terminal.reset_all_attributes(),
+            Terminal::reset_all_attributes(),
             self.history[self.history_index],
             terminal.clear_line_to_the_right()
         );

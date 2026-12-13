@@ -30,17 +30,17 @@ impl Terminal {
         Arc::new(Mutex::new(Terminal {}))
     }
 
-    pub fn color_green(&self) -> String {
+    pub fn color_green() -> String {
         // bold green
         "\x1b[1;92m".into()
     }
 
-    pub fn color_red(&self) -> String {
+    pub fn color_red() -> String {
         // bold red
         "\x1b[1;91m".into()
     }
 
-    pub fn reset_all_attributes(&self) -> String {
+    pub fn reset_all_attributes() -> String {
         "\x1b[0m".into()
     }
 

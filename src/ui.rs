@@ -21,11 +21,11 @@ pub struct UI {
 }
 
 impl UI {
-    pub fn new() -> Self {
+    pub fn new(history: Vec<String>) -> Self {
         terminal::setup();
         let board = Arc::new(Mutex::new(Board::new())); // at this point we have not created the terminal yet
         let terminal = Terminal::new();
-        let prompt = Arc::new(Mutex::new(Prompt::new()));
+        let prompt = Arc::new(Mutex::new(Prompt::new(history)));
         // when setting up the UI, the UI is ready to start serving.... which means that the last
         // line is also setup so the user can see the shortcuts
         {
