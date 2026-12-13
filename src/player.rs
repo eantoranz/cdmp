@@ -18,17 +18,19 @@ pub enum PlayerState {
     Stopped,
 }
 
+#[derive(Clone)]
 pub struct CdmpTrack {
-    artist: Option<String>,
-    title: Option<String>,
-    filename: String,
+    pub artist: Option<String>,
+    pub title: Option<String>,
+    pub album: Option<String>,
+    pub filename: String,
 }
 
 impl CdmpTrack {
     pub fn new(filename: String) -> Result<Self, String> {
         let f = Probe::open(filename.clone()).or_else(|err| Err(err.to_string()))?;
         let tagged_file = f.read().or_else(|e| Err(e.to_string()))?;
-        let (artist, title) = match tagged_file
+        let (artist, title, album) = match tagged_file
             .primary_tag()
             .or_else(|| tagged_file.first_tag())
         {
@@ -41,18 +43,19 @@ impl CdmpTrack {
                     .as_deref()
                     .map(|title| Some(title.into()))
                     .flatten(),
+                tag.album()
+                    .as_deref()
+                    .map(|title| Some(title.into()))
+                    .flatten(),
             ),
-            None => (None, None),
+            None => (None, None, None),
         };
         Ok(CdmpTrack {
             artist,
             title,
+            album,
             filename,
         })
-    }
-
-    pub fn get_filename(&self) -> String {
-        self.filename.clone()
     }
 }
 

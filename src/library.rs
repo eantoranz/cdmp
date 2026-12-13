@@ -66,6 +66,31 @@ impl LibraryDirectory {
 
         Ok(())
     }
+
+    // params are already lowercased
+    fn search(&self, params: Vec<String>) -> Vec<CdmpTrack> {
+        self.files
+            .iter()
+            .filter(|track| {
+                let values = vec![
+                    track.artist.clone(),
+                    track.title.clone(),
+                    track.album.clone(),
+                ];
+                values.iter().any(|value| {
+                    value
+                        .clone()
+                        .filter(|value| {
+                            params
+                                .iter()
+                                .any(|param| value.to_lowercase().contains(param))
+                        })
+                        .is_some()
+                })
+            })
+            .map(|it| it.clone())
+            .collect::<Vec<CdmpTrack>>()
+    }
 }
 
 pub struct Library {
@@ -85,5 +110,14 @@ impl Library {
 
     pub fn len(&self) -> usize {
         self.directories.iter().map(|d| d.files.len()).sum()
+    }
+
+    pub fn search(&self, params: Vec<String>) -> Vec<CdmpTrack> {
+        let params = params.iter().map(|p| p.to_lowercase()).collect::<Vec<_>>();
+        self.directories
+            .iter()
+            .map(|dir| dir.search(params.clone()))
+            .flatten()
+            .collect()
     }
 }

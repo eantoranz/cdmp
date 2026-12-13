@@ -89,7 +89,7 @@ impl ModuleCommand for AddFileCommand {
             }
         }
         for track in tracks {
-            let filename = track.get_filename();
+            let filename = track.filename.clone();
             let mut player = cdmp.player.lock().unwrap();
             player.add_to_playlist(track);
             cdmp.write_on_board(format!("Successfully added track from {}", filename).as_str())
@@ -218,6 +218,35 @@ impl ModuleCommand for ExitCommand {
     }
 }
 
+struct SearchCommand {}
+
+impl ModuleCommand for SearchCommand {
+    fn get_keyword(&self) -> &str {
+        "search"
+    }
+
+    fn process_params(&self, cdmp: &mut CDMP, params: Iter<String>) -> Result<(), String> {
+        let res = cdmp.library.search(params.cloned().collect::<Vec<_>>());
+        let res_len = res.len();
+        for track in res {
+            cdmp.write_on_board(
+                format!(
+                    "track: {} - {} ({})",
+                    track.artist.unwrap_or("Unknown Artist".into()),
+                    track.title.unwrap_or("Unknown title".into()),
+                    track.filename
+                )
+                .as_str(),
+            );
+        }
+        Ok(cdmp.write_on_board(format!("Search results: {} files", res_len).as_str()))
+    }
+
+    fn get_help(&self) -> (&str, &str) {
+        ("", "search music library")
+    }
+}
+
 /**
  * Root module for CDMP
  */
@@ -237,14 +266,15 @@ impl Module for RootModule {
     fn get_commands(&self) -> Vec<Rc<dyn ModuleCommand>> {
         vec![
             Rc::new(AddFileCommand {}),
+            Rc::new(ExitCommand {}),
+            Rc::new(HelpCommand {}),
             Rc::new(NextTrackCommand {}),
             Rc::new(PlayCommand {}),
             Rc::new(PauseCommand {}),
             Rc::new(PreviousTrackCommand {}),
+            Rc::new(SearchCommand {}),
             Rc::new(StopCommand {}),
             Rc::new(QuitCommand {}),
-            Rc::new(HelpCommand {}),
-            Rc::new(ExitCommand {}),
         ]
     }
 
@@ -256,6 +286,6 @@ impl Module for RootModule {
     }
 
     fn get_children(&self) -> Vec<Rc<dyn Module>> {
-        vec![Playlist::new(), ConfigModule::new()]
+        vec![ConfigModule::new(), Playlist::new()]
     }
 }
