@@ -1,14 +1,11 @@
 # What is CDMP
+`CDMP` stands for **C**ommand-**D**riven **M**usic **P**layer.
 
 ## Long Story
-It is a command-driven media player. As such, you
-interact with it by writing commands through its
-CLI. No fancy UI. Just plain text to
+It is a simple media player that you
+interact with by writing commands through its
+prompt. No fancy UI. Just plain text to
 write/read.
-
-It has (or rather, **it should have by 1.0.0**) a
-library to be able to easily search/load
-music files through artist/album/title/etc.
 
 ## Long Story Short
 It is an excuse-of-a-project to learn rust while
