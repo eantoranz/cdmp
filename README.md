@@ -1,10 +1,9 @@
-# What is CDMP
+# What is CDMP?
 `CDMP` stands for **C**ommand-**D**riven **M**usic **P**layer.
 
 ## Long Story
-It is a simple media player that you
-interact with by writing commands through its
-prompt. No fancy UI. Just plain text to
+It is a simple media player where you write commands to
+interact with it. No fancy UI. Just plain text to
 write/read.
 
 ## Long Story Short
